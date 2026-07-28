@@ -1,6 +1,7 @@
 #include "game_input_module.hpp"
 
 #include "client_log.hpp"
+#include "rmlui_runtime.hpp"
 #include "transport_module.hpp"
 
 #include <algorithm>
@@ -215,7 +216,10 @@ void zeroRange(std::byte* executable, std::uintptr_t rva, std::size_t size)
 
 std::atomic<GameInputModule*> GameInputModule::activeInstance_{};
 
-GameInputModule::GameInputModule(TransportModule& transport) : transport_(transport) {}
+GameInputModule::GameInputModule(TransportModule& transport, RmlUiRuntime& rmlUi)
+    : transport_(transport), rmlUi_(rmlUi)
+{
+}
 
 GameInputModule::~GameInputModule()
 {
@@ -517,7 +521,7 @@ void GameInputModule::uninstallCursorHook() noexcept
 
 void GameInputModule::afterPadUpdate() noexcept
 {
-    const bool active = transport_.isTargetMenuOpen();
+    const bool active = shouldBlockGameInput();
     if (active != inputBlockWasActive_)
     {
         inputBlockWasActive_ = active;
@@ -555,9 +559,14 @@ void GameInputModule::afterPadUpdate() noexcept
 
 bool GameInputModule::modalButtonsReleased() const noexcept
 {
-    constexpr std::array keys{VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_MENU};
+    constexpr std::array keys{VK_ESCAPE, VK_LBUTTON, VK_RBUTTON, VK_MENU, VK_F10};
     return std::all_of(keys.begin(), keys.end(),
                        [](int key) { return (GetAsyncKeyState(key) & 0x8000) == 0; });
+}
+
+bool GameInputModule::shouldBlockGameInput() const noexcept
+{
+    return transport_.isTargetMenuOpen() || rmlUi_.isInputCaptured();
 }
 
 void GameInputModule::clearInputFrame() noexcept
@@ -609,7 +618,7 @@ void __cdecl GameInputModule::hookUpdatePads()
 BOOL WINAPI GameInputModule::hookSetCursorPos(int x, int y)
 {
     GameInputModule* instance = activeInstance_.load();
-    if (instance && instance->active_.load() && instance->transport_.isTargetMenuOpen())
+    if (instance && instance->active_.load() && instance->shouldBlockGameInput())
         return TRUE;
     return instance && instance->originalSetCursorPos_ ? instance->originalSetCursorPos_(x, y)
                                                       : FALSE;

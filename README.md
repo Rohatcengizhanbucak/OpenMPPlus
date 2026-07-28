@@ -67,7 +67,7 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.12-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+`0.4.13-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
 gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
 yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
 snapshot'ını kullanan RmlUi data model binding'i. Modal seçenek event'leri
@@ -87,7 +87,13 @@ tercih sağlar; değişken yoksa Windows kullanıcı dili okunur, desteklenmeyen
 diller İngilizceye düşer. Sunucudan gelen target başlığı ve seçenek metinleri
 server-owned kalır ve istemcide çevrilmez.
 
-Sıradaki iş, geliştirme debugger'ıdır.
+Geliştirici RmlUi debugger'ı normal oyuncu oturumlarında yüklenmez.
+`OPENMP_PLUS_UI_DEBUGGER=1` ile başlatılan launcher/oyun sürecinde debugger
+hazırlanır ve oyun içinde `F10` ile açılıp kapatılır. Açıkken target modalıyla aynı
+cursor ve GTA input izolasyonunu kullanır; UI görünürlük kapısı kapanınca otomatik
+gizlenir.
+
+Sıradaki iş, 0.5 server-authoritative UI document session registry'sidir.
 
 Minimal Pawn kullanımı:
 

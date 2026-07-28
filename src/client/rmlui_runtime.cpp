@@ -3,6 +3,7 @@
 #include "client_log.hpp"
 #include "gta_ui_state.hpp"
 #include "openmp_plus/asset_store.hpp"
+#include "openmp_plus/ui_debugger.hpp"
 #include "openmp_plus/ui_localization.hpp"
 #include "openmp_plus/ui_scaling.hpp"
 #include "openmp_plus/ui_visibility.hpp"
@@ -12,6 +13,7 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Input.h>
 #include <RmlUi/Core/Property.h>
+#include <RmlUi/Debugger.h>
 
 #include <algorithm>
 #include <array>
@@ -138,6 +140,17 @@ std::string environmentLocaleOverride()
     return std::string(value.data(), length);
 }
 
+std::string environmentDebuggerRequest()
+{
+    std::array<char, 32> value{};
+    const DWORD length =
+        GetEnvironmentVariableA("OPENMP_PLUS_UI_DEBUGGER", value.data(),
+                                static_cast<DWORD>(value.size()));
+    if (length == 0 || length >= value.size())
+        return {};
+    return std::string(value.data(), length);
+}
+
 std::string systemLocaleTag()
 {
     std::array<wchar_t, LOCALE_NAME_MAX_LENGTH> value{};
@@ -174,6 +187,7 @@ RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend,
     runtimeStatus_ = catalog.runtimeReady;
     targetModifierKey_ = catalog.targetModifierKey;
     targetCloseHint_ = catalog.targetCloseHint;
+    debuggerRequested_ = isUiDebuggerRequested(environmentDebuggerRequest());
 
     std::ostringstream message;
     message << "RmlUi locale selected: override="
@@ -205,6 +219,10 @@ bool RmlUiRuntime::start()
     modelUpdates_.store(0);
     eventsQueued_.store(0);
     eventsRejected_.store(0);
+    debuggerInitialized_.store(false);
+    debuggerVisible_.store(false);
+    inputCaptured_.store(false);
+    debuggerState_ = {};
     densityIndependentPixelRatio_.store(1.0F);
     safeLeft_.store(0);
     safeTop_.store(0);
@@ -250,6 +268,10 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
             .documentLoaded = documentLoaded_.load(),
             .dataModelBound = dataModelBound_.load(),
             .visible = visible_.load(),
+            .debuggerRequested = debuggerRequested_,
+            .debuggerInitialized = debuggerInitialized_.load(),
+            .debuggerVisible = debuggerVisible_.load(),
+            .inputCaptured = inputCaptured_.load(),
             .frames = frames_.load(),
             .drawCalls = renderer_.drawCalls(),
             .modelUpdates = modelUpdates_.load(),
@@ -260,6 +282,11 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
             .safeTop = safeTop_.load(),
             .safeRight = safeRight_.load(),
             .safeBottom = safeBottom_.load()};
+}
+
+bool RmlUiRuntime::isInputCaptured() const noexcept
+{
+    return inputCaptured_.load();
 }
 
 bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
@@ -329,6 +356,22 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
     }
 
     foundationDocument_->SetAttribute("lang", localeTag_);
+    if (debuggerRequested_)
+    {
+        const bool initialized = Rml::Debugger::Initialise(context_);
+        debuggerInitialized_.store(initialized);
+        if (initialized)
+        {
+            Rml::Debugger::SetVisible(false);
+            ClientLog::instance().write(
+                "RmlUi developer debugger initialized; press F10 to toggle.");
+        }
+        else
+        {
+            ClientLog::instance().write(
+                "RmlUi developer debugger was requested but could not be initialized.");
+        }
+    }
     updateViewportLayout(frame);
     initialized_.store(true);
     documentLoaded_.store(true);
@@ -387,6 +430,11 @@ bool RmlUiRuntime::initializeDataModel()
 void RmlUiRuntime::shutdown() noexcept
 {
     releaseModalInput();
+    if (debuggerInitialized_.exchange(false))
+        Rml::Debugger::Shutdown();
+    debuggerVisible_.store(false);
+    inputCaptured_.store(false);
+    debuggerState_ = {};
     if (initialized_.load())
     {
         safeZoneElement_ = nullptr;
@@ -459,7 +507,9 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
     systemInterface_.setWindow(frame.window);
     context_->SetDimensions({static_cast<int>(frame.width), static_cast<int>(frame.height)});
     updateViewportLayout(frame);
-    processModalInput(frame, shouldShow && targetModel_.menuOpen);
+    updateDeveloperDebugger(shouldShow);
+    processModalInput(frame,
+                      shouldShow && (targetModel_.menuOpen || debuggerVisible_.load()));
     static_cast<void>(context_->Update());
     if (!shouldShow)
         return;
@@ -513,6 +563,20 @@ void RmlUiRuntime::updateViewportLayout(const D3D9RenderBackend::FrameContext& f
             << layout.safeLeft << ',' << layout.safeTop << ',' << layout.safeRight << ','
             << layout.safeBottom << '.';
     ClientLog::instance().write(message.str());
+}
+
+void RmlUiRuntime::updateDeveloperDebugger(bool passiveUiVisible)
+{
+    const UiDebuggerUpdate update =
+        updateUiDebugger(debuggerState_, debuggerInitialized_.load(), passiveUiVisible,
+                         asyncKeyDown(VK_F10));
+    if (!update.visibilityChanged)
+        return;
+
+    Rml::Debugger::SetVisible(update.visible);
+    debuggerVisible_.store(update.visible);
+    ClientLog::instance().write(update.visible ? "RmlUi developer debugger shown."
+                                               : "RmlUi developer debugger hidden.");
 }
 
 void RmlUiRuntime::handleTargetSelection(const Rml::VariantList& arguments)
@@ -610,6 +674,7 @@ void RmlUiRuntime::activateModalInput(const D3D9RenderBackend::FrameContext& fra
     modalInputActive_ = true;
     modalWindow_ = frame.window;
     modalDevice_ = &frame.device;
+    inputCaptured_.store(true);
     leftMouseDown_ = asyncKeyDown(VK_LBUTTON);
     mouseX_ = 0;
     mouseY_ = 0;
@@ -701,6 +766,7 @@ void RmlUiRuntime::releaseModalInput() noexcept
 
     modalWindow_ = nullptr;
     modalInputActive_ = false;
+    inputCaptured_.store(false);
     std::ostringstream message;
     message << "RmlUi modal mouse input released: samp=" << usedSampCursor
             << " foreground=" << gameForeground

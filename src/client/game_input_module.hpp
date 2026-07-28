@@ -13,11 +13,12 @@
 namespace omp_plus::client
 {
 class TransportModule;
+class RmlUiRuntime;
 
 class GameInputModule final : public Module
 {
   public:
-    explicit GameInputModule(TransportModule& transport);
+    GameInputModule(TransportModule& transport, RmlUiRuntime& rmlUi);
     ~GameInputModule() override;
 
     [[nodiscard]] std::string_view name() const override;
@@ -37,6 +38,7 @@ class GameInputModule final : public Module
     void afterPadUpdate() noexcept;
     void clearInputFrame() noexcept;
     [[nodiscard]] bool modalButtonsReleased() const noexcept;
+    [[nodiscard]] bool shouldBlockGameInput() const noexcept;
 
     static void __cdecl hookUpdatePads();
     static BOOL WINAPI hookSetCursorPos(int x, int y);
@@ -47,6 +49,7 @@ class GameInputModule final : public Module
     static constexpr unsigned kTransitionFlushFrames = 4;
 
     TransportModule& transport_;
+    RmlUiRuntime& rmlUi_;
     HMODULE executable_{};
     std::byte* updatePadsAddress_{};
     std::array<std::byte, kUpdatePadsPatchSize> originalUpdatePadsBytes_{};

@@ -122,6 +122,33 @@ server-owned protokol verisidir; istemci bunları tahmin ederek veya yerel sözl
 çevirmez. Çok dilli gameplay metni gerektiğinde sunucu oyuncunun diline göre doğru
 metni snapshot içinde gönderir.
 
+## Geliştirme debugger'ı
+
+RmlUi'nin yerleşik debugger hedefi istemciye statik bağlanır, fakat üretim
+oyuncuları için varsayılan olarak başlatılmaz. Debugger yalnız launcher veya GTA
+sürecinde `OPENMP_PLUS_UI_DEBUGGER=1` bulunduğunda RmlUi context'i üzerine
+hazırlanır. Oyun dünyası ve passive UI görünürken `F10` tuşunun basma kenarı
+debugger görünürlüğünü değiştirir; tuşun basılı tutulması tekrar toggle üretmez.
+
+Debugger görünürken RmlUi mouse olayları, SA-MP cursor bridge, GTA
+`SetCursorPos` koruması ve `CPad` nötrleme katmanı target modalıyla ortak
+kullanılır. Böylece element inspector veya data-model panellerine tıklamak
+kamerayı, karakteri ya da silah kontrolünü çalıştırmaz. `F10` ile kapanışta cursor
+ve input sahipliği bırakılır. Transport bağlantısı, dünya/HUD hazır durumu veya
+ana UI görünürlük kapısı kapanırsa debugger otomatik gizlenir; yeniden görünür
+olduğunda kullanıcı tekrar `F10` basmalıdır.
+
+Geçici PowerShell test oturumu:
+
+```powershell
+$env:OPENMP_PLUS_UI_DEBUGGER = "1"
+Start-Process "C:\path\to\omp-launcher.exe"
+```
+
+Ortam değişkeni launcher sürecinden GTA alt sürecine miras kalır. Değişken
+ayarlanmadan başlayan oturumda debugger dokümanları oluşturulmaz ve `F10` normal
+oyun davranışına bırakılır.
+
 ## Event bridge ve modal input
 
 Data model'deki `target_select` callback'i render thread'inde yalnız seçili option
@@ -284,3 +311,13 @@ Windows kullanıcı dili `tr-TR` olan gerçek GTA SA oturumu
 oturumda SA-MP cursor mode 2 ile açılıp kapandı; kapanış kaydı
 `finalMode=0 released=1` verdi. Strict portable test paketi ile Release/Win32 core
 ve client-load smoke testleri geçti.
+
+0.4.13 Release/Win32 ASI ve component paketi canlı kuruluma taşındı; kaynak ve
+canlı SHA-256 değerleri eşleşti. Sunucu component'i `OpenMP+ 0.4.13.0` olarak
+yüklendi ve Legacy Network port 7777 üzerinde başladı. Debugger opt-in ile açılan
+gerçek GTA SA 1.0 US oturumunda `RmlUi developer debugger initialized` kaydı
+üretildi. `F10` ile tekrarlı açma/kapatma, RmlUi debugger kontrollerine mouse
+tıklamaları ve target modalıyla eşzamanlı görünürlük denendi. Normal kapanışlar
+`currentMode=2 finalMode=0 released=1` üretti; transport görünürlüğü kapanınca
+debugger zorla gizlenip modal input bırakıldı. Portable test paketi ile
+Release/Win32 core ve client-load smoke testleri geçti.

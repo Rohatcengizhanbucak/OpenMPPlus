@@ -76,7 +76,7 @@ bool ClientRuntime::initialize()
         if (!runtime_.add(std::move(transport)))
             return false;
 
-        auto gameInput = std::make_unique<GameInputModule>(*transportModule_);
+        auto gameInput = std::make_unique<GameInputModule>(*transportModule_, *rmlUiModule_);
         gameInputModule_ = gameInput.get();
         if (!runtime_.add(std::move(gameInput)))
             return false;

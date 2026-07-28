@@ -61,7 +61,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 - [x] Modal input ownership ve GTA kontrol izolasyonu
 - [x] DPI ve safe-zone ölçekleme
 - [x] Localization
-- [ ] Geliştirme debugger'ı
+- [x] Geliştirme debugger'ı
 
 Çıkış kapısı: Aynı runtime passive HUD, toast ve modal document üretebilmelidir.
 
@@ -164,6 +164,17 @@ option metinleri istemci tarafından çevrilmez. Locale ayrıştırma, override
 önceliği, sistem dili ve fallback davranışı otomatik testlerle doğrulandı. Canlı
 `tr-TR` oturumu `resolved=tr` kaydı üretti; Türkçe diagnostic metni doğru
 çizilirken modal cursor açılış/kapanış yaşam döngüsü korunmaya devam etti.
+
+0.4.13 ilerlemesi: RmlUi'nin yerleşik debugger kütüphanesi istemciye bağlandı,
+ancak normal oyuncu oturumlarında kapalı tutuldu. Yalnız
+`OPENMP_PLUS_UI_DEBUGGER=1` süreç tercihiyle hazırlanır ve `F10` basma kenarıyla
+açılıp kapanır. Tuş basılı tutulduğunda tekrarlı toggle üretilmez. Debugger
+görünürken target modalıyla aynı SA-MP cursor, cursor-warp koruması ve GTA pad
+nötrleme katmanını kullanır; transport, dünya veya HUD görünürlük kapısı
+kapanırsa zorla gizlenip input sahipliğini bırakır. Opt-in ayrıştırması ve
+görünürlük durum makinesi otomatik testlerle doğrulandı. Canlı GTA SA 1.0 US
+oturumunda debugger birden fazla kez açılıp kapatıldı, tıklamalar RmlUi tarafından
+işlendi ve SA-MP cursor mode 2 her normal kapanışta mode 0'a döndü.
 
 ## 0.5 — Server-authoritative UI
 

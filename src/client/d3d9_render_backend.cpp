@@ -308,23 +308,19 @@ void D3D9RenderBackend::dispatchFrame(IDirect3DDevice9& device)
     if (!firstFrameLogged_.exchange(true))
         ClientLog::instance().write("D3D9 render backend observed its first frame.");
 
-    Callbacks callbacks;
-    {
-        std::lock_guard lock(callbackMutex_);
-        callbacks = callbacks_;
-    }
-    if (!callbacks.render)
-        return;
-
     IDirect3DStateBlock9* stateBlock{};
     static_cast<void>(device.CreateStateBlock(D3DSBT_ALL, &stateBlock));
     try
     {
-        callbacks.render({.device = device,
-                          .window = window_.load(),
-                          .width = width_.load(),
-                          .height = height_.load(),
-                          .frameIndex = frameIndex});
+        std::lock_guard lock(callbackMutex_);
+        if (callbacks_.render)
+        {
+            callbacks_.render({.device = device,
+                               .window = window_.load(),
+                               .width = width_.load(),
+                               .height = height_.load(),
+                               .frameIndex = frameIndex});
+        }
     }
     catch (...)
     {
@@ -340,16 +336,11 @@ void D3D9RenderBackend::dispatchFrame(IDirect3DDevice9& device)
 
 void D3D9RenderBackend::dispatchDeviceLost(IDirect3DDevice9& device)
 {
-    Callbacks callbacks;
-    {
-        std::lock_guard lock(callbackMutex_);
-        callbacks = callbacks_;
-    }
-
     try
     {
-        if (callbacks.deviceLost)
-            callbacks.deviceLost(device);
+        std::lock_guard lock(callbackMutex_);
+        if (callbacks_.deviceLost)
+            callbacks_.deviceLost(device);
     }
     catch (...)
     {
@@ -362,16 +353,11 @@ void D3D9RenderBackend::dispatchDeviceReset(IDirect3DDevice9& device)
     updateDeviceMetrics(device);
     resets_.fetch_add(1);
 
-    Callbacks callbacks;
-    {
-        std::lock_guard lock(callbackMutex_);
-        callbacks = callbacks_;
-    }
-
     try
     {
-        if (callbacks.deviceReset)
-            callbacks.deviceReset(device);
+        std::lock_guard lock(callbackMutex_);
+        if (callbacks_.deviceReset)
+            callbacks_.deviceReset(device);
     }
     catch (...)
     {

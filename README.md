@@ -40,8 +40,12 @@ Release çıktıları:
 
 ```text
 out/build/windows-x86/dist/client/Release/openmp-plus.asi
+out/build/windows-x86/dist/client/Release/openmp-plus/
 out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
 ```
+
+İstemci dağıtımı, ASI ile aynı dizindeki `openmp-plus/` UI asset ve lisans
+klasörünü birlikte gerektirir.
 
 ## Tasarım kuralları
 
@@ -63,10 +67,11 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.0-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i ile
-server-owned target ve input temeli.
+`0.4.1-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+gerçek RmlUi Core context'i, FreeType font motoru ve kök-sınırlı asset katmanı.
 
-Sıradaki iş, bu backend üzerinde RmlUi context ve asset katmanını kurmaktır.
+Sıradaki iş, server-owned target snapshot'larını RmlUi data model'lerine
+bağlamaktır.
 
 Minimal Pawn kullanımı:
 

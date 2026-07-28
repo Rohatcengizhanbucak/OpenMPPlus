@@ -1,0 +1,12 @@
+<rml>
+    <head>
+        <title>OpenMP+ UI Runtime</title>
+        <link type="text/rcss" href="theme.rcss"/>
+    </head>
+    <body>
+        <div id="runtime-badge">
+            <div class="title">OpenMP+</div>
+            <div class="detail">RmlUi runtime ready</div>
+        </div>
+    </body>
+</rml>

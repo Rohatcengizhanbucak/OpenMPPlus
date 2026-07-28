@@ -59,6 +59,11 @@ bekler; render thread'inde frame callback'i, device-lost ve device-reset olaylar
 üretir. Feature ve UI katmanları D3D9 hook adreslerini bilmez. Her render callback'i
 öncesinde alınan state block sonrasında geri uygulanır.
 
+RmlUi modülü backend callback yüzeyini tüketir; kendi hook'unu kurmaz. RmlUi Core
+ve FreeType istemciye statik bağlanır. RML, RCSS ve font dosyaları ASI yanındaki
+`openmp-plus/ui` kökünden bir `AssetStore` üzerinden okunur. Mutlak, üst-dizine
+çıkan veya bozuk resource yolları dosya sistemine ulaşmadan reddedilir.
+
 ### Server component
 
 Component open.mp'nin component ve network yüzeylerine bağlanır. İlk transport
@@ -102,6 +107,6 @@ shutdown aynı merkezi kapanış yolundan lease'i bırakır.
 
 ## Sıradaki aşamalar
 
-1. RmlUi render ve data model katmanı
+1. RmlUi data model ve event bridge katmanı
 2. Pawn tarafında server-authoritative UI session'ları
 3. Signed manifest ve rollback destekli yayın zinciri

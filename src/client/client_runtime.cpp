@@ -3,6 +3,7 @@
 #include "client_log.hpp"
 #include "d3d9_render_backend.hpp"
 #include "openmp_plus/protocol.hpp"
+#include "rmlui_runtime.hpp"
 #include "transport_module.hpp"
 
 #include <memory>
@@ -62,6 +63,11 @@ bool ClientRuntime::initialize()
         if (!runtime_.add(std::move(render)))
             return false;
 
+        auto rmlUi = std::make_unique<RmlUiRuntime>(*renderModule_, module_);
+        rmlUiModule_ = rmlUi.get();
+        if (!runtime_.add(std::move(rmlUi)))
+            return false;
+
         auto transport = std::make_unique<TransportModule>(input_);
         transportModule_ = transport.get();
         if (!runtime_.add(std::move(transport)))
@@ -106,6 +112,8 @@ void ClientRuntime::requestStop() noexcept
     shutdownRequested_.store(true);
     if (renderModule_)
         renderModule_->requestStop();
+    if (rmlUiModule_)
+        rmlUiModule_->requestStop();
     if (transportModule_)
         transportModule_->requestStop();
 }

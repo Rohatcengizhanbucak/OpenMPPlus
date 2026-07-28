@@ -55,7 +55,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 ## 0.4 — UI runtime
 
 - [x] D3D9 render backend
-- [ ] RmlUi context ve asset katmanı
+- [x] RmlUi context ve asset katmanı
 - [ ] Data model binding
 - [ ] Event bridge
 - [ ] DPI ve safe-zone ölçekleme
@@ -68,6 +68,12 @@ D3D9 backend GTA SA 1.0 US cihazını bekler; cihaz nesnesinin vtable kopyasınd
 `Reset`, `Present` ve `EndScene` çağrılarını yakalar. Render callback'leri oyun
 state block'u ile yalıtılır, device-lost/reset bildirimleri aynı yaşam döngüsünden
 geçer ve modül kapanırken yalnızca hâlâ kendisine ait hook'u geri yükler.
+
+RmlUi Core ve FreeType sabit commit'lerden statik bağlanır. İlk oyun frame'inde
+tek context oluşturulur; paketli RML, RCSS ve font dosyaları yalnızca ASI
+yanındaki `openmp-plus/ui` kökünden okunur. Yol çözümleyici mutlak yolları,
+üst-dizin geçişlerini ve bozuk girdileri reddeder. Pasif foundation document,
+aynı D3D9 state-block sözleşmesi içinde update/render edilir.
 
 ## 0.5 — Server-authoritative UI
 

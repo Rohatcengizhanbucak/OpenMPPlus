@@ -1,0 +1,35 @@
+body
+{
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: LatoLatin;
+    pointer-events: none;
+}
+
+#runtime-badge
+{
+    position: absolute;
+    top: 24dp;
+    right: 24dp;
+    width: 228dp;
+    padding: 11dp 14dp;
+    background-color: #071014e8;
+    border: 1dp #5eead4a8;
+    border-radius: 7dp;
+    color: #e8fffb;
+}
+
+.title
+{
+    font-size: 18dp;
+    color: #5eead4;
+}
+
+.detail
+{
+    margin-top: 2dp;
+    font-size: 13dp;
+    color: #a7c9c3;
+}

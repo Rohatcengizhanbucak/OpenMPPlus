@@ -39,18 +39,48 @@ state yine geri yüklenir ve hata yalnızca bir kez loglanır.
 ## Device reset
 
 `Reset` öncesinde `deviceLost`, başarılı reset sonrasında `deviceReset` callback'i
-çalışır. RmlUi renderer, font atlası, texture ve benzeri default-pool kaynaklarını
-bu iki olay üzerinden bırakıp yeniden oluşturacaktır.
+çalışır. RmlUi renderer texture'ları D3D9 managed pool'da tutar; bu nedenle reset
+boyunca korunurlar. Callback'ler yaşam döngüsü ve teşhis için aynı olayları RmlUi
+modülüne iletir.
+
+## RmlUi context
+
+İstemci RmlUi Core'u `d3d5793ca4caba7e14e368186acc2c6a5233af98`,
+FreeType'ı `534ad3456055ee1f65ecde3bcf22a656a31514d1` commit'lerinde statik
+bağlar. İlk geçerli oyun frame'inde:
+
+1. System, file ve D3D9 render interface'leri kaydedilir.
+2. Paketli Lato fontu FreeType ile yüklenir.
+3. Viewport boyutunda `openmp-plus` context'i oluşturulur.
+4. `foundation.rml` pasif document olarak gösterilir.
+
+Context her frame update/render edilir ve viewport değişince boyutu yenilenir.
+Renderer, RmlUi'nin premultiplied-alpha sözleşmesini `ONE / INV_SRC_ALPHA`
+blend ile uygular. Geometry, scissor, üretilen font texture'ları ve sıkıştırmasız
+24/32-bit TGA assetleri desteklenir.
+
+## Asset katmanı
+
+Çalışma kökü ASI dosyasının yanındaki `openmp-plus/ui` dizinidir. Paketleme
+adımı buraya `foundation.rml`, `theme.rcss`, Lato TTF ve fontun OFL lisansını
+kopyalar. RmlUi ve FreeType lisansları da yanındaki `openmp-plus/licenses`
+dizinine yerleştirilir. File interface boş, mutlak, kök belirten, 1024 karakteri
+aşan, gömülü-null içeren veya `..` ile üst dizine çıkmaya çalışan yolları
+reddeder. Canonical yol kontrolü, kök içindeki bir junction/symlink üzerinden
+dışarı çıkılmasını da engeller.
+
+Bu katman ağdan gelen keyfi dosya yollarına güvenmez; sonraki document yükleme
+API'leri de aynı kök-sınırlı çözümleyiciyi kullanacaktır.
 
 ## Kapsam
 
-Bu milestone yalnız D3D9 yaşam döngüsü ve güvenli render callback yüzeyidir.
-Document, asset, data model, input event bridge ve gerçek target görünümü sonraki
-0.4 maddeleridir.
+Bu milestone D3D9 yaşam döngüsü, gerçek RmlUi context'i ve paketli asset
+yüzeyidir. Data model, input event bridge ve gerçek target görünümü sonraki 0.4
+maddeleridir.
 
 ## Doğrulama
 
-28 Temmuz 2026 tarihli Release/Win32 build'i GTA SA 1.0 US üzerinde mevcut oyun
-cihazına `1920x1080` viewport ile bağlandı ve ilk frame callback'ini üretti. Aynı
-oturumda SA-MP 0.3.DL-R1 transport handshake'i `ready` durumuna geçti, target
-context alındı, oyun yanıt vermeye devam etti ve yeni CrashInfo kaydı oluşmadı.
+28 Temmuz 2026 tarihli `0.4.1` Release/Win32 build'i GTA SA 1.0 US üzerinde
+mevcut oyun cihazına bağlandı; `foundation.rml` yüklendi ve ilk D3D9 geometry
+batch'i çizildi. Aynı oturumda transport handshake'i `ready` durumuna geçti,
+oyun yanıt vermeye devam etti ve yeni CrashInfo kaydı oluşmadı.

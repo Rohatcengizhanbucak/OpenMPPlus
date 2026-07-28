@@ -4,6 +4,7 @@
 #include <iostream>
 
 void runInputManagerTests();
+void runAssetStoreTests();
 void runConnectionControllerTests();
 void runProtocolTests();
 void runRateLimiterTests();
@@ -17,6 +18,7 @@ int main()
 {
     try
     {
+        runAssetStoreTests();
         runProtocolTests();
         runSessionRegistryTests();
         runRateLimiterTests();

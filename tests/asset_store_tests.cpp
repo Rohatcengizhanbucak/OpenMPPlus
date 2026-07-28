@@ -26,7 +26,9 @@ void runAssetStoreTests()
     OMP_REQUIRE(!store.resolve("ui/../../foundation.rml").has_value());
     OMP_REQUIRE(!store.resolve("/absolute/foundation.rml").has_value());
     OMP_REQUIRE(!store.resolve("C:\\absolute\\foundation.rml").has_value());
+    OMP_REQUIRE(!store.resolve("C:/absolute/foundation.rml").has_value());
     OMP_REQUIRE(!store.resolve("\\\\server\\share\\foundation.rml").has_value());
+    OMP_REQUIRE(!store.resolve("ui\\..\\foundation.rml").has_value());
 
     std::string embeddedNull{"ui/good.rml"};
     embeddedNull.push_back('\0');

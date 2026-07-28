@@ -20,6 +20,12 @@ bool isWithin(const std::filesystem::path& root, const std::filesystem::path& ca
     }
     return rootPart == root.end();
 }
+
+bool hasForeignRootOrSeparator(std::string_view resource)
+{
+    return resource.find('\\') != std::string_view::npos ||
+           (resource.size() >= 2 && resource[1] == ':');
+}
 } // namespace
 
 AssetStore::AssetStore(std::filesystem::path root)
@@ -43,7 +49,7 @@ std::optional<std::filesystem::path> AssetStore::resolve(std::string_view resour
 {
     constexpr std::size_t kMaximumResourcePath = 1024;
     if (root_.empty() || resource.empty() || resource.size() > kMaximumResourcePath ||
-        resource.find('\0') != std::string_view::npos)
+        resource.find('\0') != std::string_view::npos || hasForeignRootOrSeparator(resource))
     {
         return std::nullopt;
     }

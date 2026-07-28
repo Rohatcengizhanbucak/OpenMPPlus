@@ -47,6 +47,9 @@ Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi movement,
 focus, ESC, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
 Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
 
+0.3.1 düzeltmesi: SA-MP RakClient vtable içindeki BitStream ve raw-data RPC
+overload sırası gerçek istemci ABI düzeniyle eşleştirildi.
+
 ## 0.4 — UI runtime
 
 - [ ] D3D9 render backend

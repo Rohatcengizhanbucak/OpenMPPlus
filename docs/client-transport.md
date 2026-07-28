@@ -40,6 +40,10 @@ yapılır.
 olarak doğrulanmadan RPC kaydı veya gönderimi yapılmaz. Bilinmeyen profilde ASI
 yüklenmeye devam eder fakat ağ katmanı pasif kalır.
 
+RPC gönderiminde vtable slot 25 BitStream overload'u, slot 26 raw-data overload'u
+olarak modellenir. Sıra ters çevrilirse frame belleği BitStream nesnesi sanılır ve
+SA-MP istemcisi ilk Hello paketinde geçersiz bellek okumasına düşer.
+
 28 Temmuz 2026 tarihinde bu makinedeki kurulum `0x0FDB60` giriş noktasıyla
 `SA-MP 0.3.DL-R1` profiline eşleşmiştir. Transport katmanı GTA executable içi
 adres kullanmaz; bu aşamadaki gereksinim 32-bit oyun süreci ve çalışan bir ASI

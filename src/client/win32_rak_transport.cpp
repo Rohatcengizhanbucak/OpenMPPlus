@@ -132,9 +132,19 @@ bool Win32RakTransport::send(std::span<const std::uint8_t> frame)
         return false;
     }
 
-    return client_->RPC(&rpcId_, reinterpret_cast<const char*>(frame.data()),
-                        static_cast<unsigned int>(frame.size() * 8U), kHighPriority,
-                        kReliableOrdered, 0, false);
+    if (!firstSendLogged_)
+        ClientLog::instance().write("Sending first frame through raw RPC vtable slot 26.");
+
+    const bool sent = client_->RPCRaw(&rpcId_, reinterpret_cast<const char*>(frame.data()),
+                                      static_cast<unsigned int>(frame.size() * 8U), kHighPriority,
+                                      kReliableOrdered, 0, false);
+    if (!firstSendLogged_)
+    {
+        ClientLog::instance().write(sent ? "First raw RPC send completed."
+                                         : "First raw RPC send returned failure.");
+        firstSendLogged_ = true;
+    }
+    return sent;
 }
 
 bool Win32RakTransport::receive(std::vector<std::uint8_t>& frame)
@@ -224,6 +234,7 @@ void Win32RakTransport::detach() noexcept
     client_ = nullptr;
     connected_ = false;
     registered_ = false;
+    firstSendLogged_ = false;
 }
 
 std::uint32_t Win32RakTransport::imageEntryPoint(std::uintptr_t base)

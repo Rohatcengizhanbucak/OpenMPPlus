@@ -3,6 +3,7 @@
 #include "d3d9_render_backend.hpp"
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_ui_model.hpp"
+#include "openmp_plus/ui_localization.hpp"
 #include "openmp_plus/ui_scaling.hpp"
 #include "rmlui_d3d9_renderer.hpp"
 #include "rmlui_interfaces.hpp"
@@ -16,6 +17,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <string>
 #include <string_view>
 
 namespace Rml
@@ -89,7 +91,10 @@ class RmlUiRuntime final : public Module
     Rml::DataModelHandle dataModelHandle_;
     UiViewportLayout viewportLayout_;
     TargetUiModel targetModel_;
-    std::string runtimeStatus_{"Data model online"};
+    std::string localeTag_;
+    std::string runtimeStatus_;
+    std::string targetModifierKey_;
+    std::string targetCloseHint_;
     std::atomic_bool active_{false};
     std::atomic_bool initialized_{false};
     std::atomic_bool documentLoaded_{false};

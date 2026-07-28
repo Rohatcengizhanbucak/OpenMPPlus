@@ -8,7 +8,7 @@ jobs:
   portable-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: >
           cmake -S . -B out/build/portable
@@ -25,10 +25,15 @@ jobs:
   windows-x86:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
-        run: cmake --preset windows-x86
+        run: >
+          cmake -S . -B out/build/windows-ci -A Win32
+          -DBUILD_TESTING=ON
+          -DOPENMP_PLUS_BUILD_CLIENT=ON
+          -DOPENMP_PLUS_BUILD_SERVER_COMPONENT=ON
+          -DOPENMP_PLUS_STRICT_WARNINGS=ON
       - name: Build
-        run: cmake --build --preset windows-x86-release --parallel
+        run: cmake --build out/build/windows-ci --config Release --parallel
       - name: Test
-        run: ctest --preset windows-x86-release
+        run: ctest --test-dir out/build/windows-ci -C Release --output-on-failure

@@ -5,7 +5,6 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 
 $releaseScripts = Join-Path $SourceRoot 'scripts\release'
 Import-Module (Join-Path $releaseScripts 'OpenMPPlus.Release.psm1') -Force

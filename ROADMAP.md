@@ -60,7 +60,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 - [x] Event bridge
 - [x] Modal input ownership ve GTA kontrol izolasyonu
 - [x] DPI ve safe-zone ölçekleme
-- [ ] Localization
+- [x] Localization
 - [ ] Geliştirme debugger'ı
 
 Çıkış kapısı: Aynı runtime passive HUD, toast ve modal document üretebilmelidir.
@@ -154,6 +154,16 @@ testleriyle doğrulanır. Top-right diagnostic badge GTA silah/para HUD alanın�
 ayrıca rezerve eder. Canlı 1920x1080 / 120 DPI oturumu `dpRatio=1.25` ve
 `safe=27,27,27,27` üretti; rozet GTA HUD alanından ayrıldı, target modalı SA-MP
 cursor mode 2 sahipliğini korudu ve kapanışta mode 0'a temiz biçimde döndü.
+
+0.4.12 ilerlemesi: İstemciye platformdan bağımsız Türkçe ve İngilizce UI
+katalogları eklendi. `OPENMP_PLUS_LOCALE` süreç tercihi önce, Windows kullanıcı
+dili ikinci sırada değerlendirilir; tanınmayan veya eksik locale İngilizceye
+güvenli biçimde düşer. Locale etiketi ve istemciye ait runtime, modifier ve modal
+kapanış metinleri RmlUi data model'ine bağlanır. Server-owned target başlığı ve
+option metinleri istemci tarafından çevrilmez. Locale ayrıştırma, override
+önceliği, sistem dili ve fallback davranışı otomatik testlerle doğrulandı. Canlı
+`tr-TR` oturumu `resolved=tr` kaydı üretti; Türkçe diagnostic metni doğru
+çizilirken modal cursor açılış/kapanış yaşam döngüsü korunmaya devam etti.
 
 ## 0.5 — Server-authoritative UI
 

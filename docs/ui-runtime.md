@@ -106,6 +106,22 @@ controller belleğine doğrudan erişmez.
 `foundation.rml` modelden passive ALT prompt'u ve menu açıkken tıklanabilir seçenek
 listesi üretir.
 
+## Localization
+
+İstemciye ait sabit UI metinleri platformdan bağımsız Türkçe ve İngilizce
+kataloglarda tutulur. Runtime başlatılırken önce `OPENMP_PLUS_LOCALE` süreç
+değişkeni, ardından Windows `GetUserDefaultLocaleName` sonucu değerlendirilir.
+`tr`, `tr-TR` ve alt çizgili locale biçimleri Türkçeyi; `en` ve bölgesel İngilizce
+etiketleri İngilizceyi seçer. Tercih geçersizse sistem dili denenir; ikisi de
+desteklenmiyorsa güvenli varsayılan İngilizcedir.
+
+Seçilen `ui_locale`, runtime durum metni, target modifier tuşu ve modal kapanış
+ipuçları `openmp_plus` data model'ine bağlanır. Document köküne aynı locale için
+`lang` niteliği yazılır. Target başlığı, birincil aksiyon ve option etiketleri
+server-owned protokol verisidir; istemci bunları tahmin ederek veya yerel sözlükle
+çevirmez. Çok dilli gameplay metni gerektiğinde sunucu oyuncunun diline göre doğru
+metni snapshot içinde gönderir.
+
 ## Event bridge ve modal input
 
 Data model'deki `target_select` callback'i render thread'inde yalnız seçili option
@@ -259,3 +275,12 @@ alan sayesinde GTA silah/para HUD'una binmedi; target prompt safe-zone içinde
 kaldı. Aynı oturumda modal SA-MP cursor mode 2 ile açıldı ve kapanışta
 `currentMode=2 finalMode=0 released=1` kaydı üretildi. Core ve client-load smoke
 testlerinin ikisi de geçti.
+
+0.4.12 Release/Win32 paketi ve yerelleştirilmiş `foundation.rml` canlı
+VirtualStore kurulumuna taşındı; kaynak/canlı ASI ile UI asset hash'leri eşleşti.
+Windows kullanıcı dili `tr-TR` olan gerçek GTA SA oturumu
+`override=<auto> system=tr-TR resolved=tr` kaydı üretti ve diagnostic badge
+`Veri modeli hazır` metnini Türkçe karakterlerle çizdi. Target modalı aynı
+oturumda SA-MP cursor mode 2 ile açılıp kapandı; kapanış kaydı
+`finalMode=0 released=1` verdi. Strict portable test paketi ile Release/Win32 core
+ve client-load smoke testleri geçti.

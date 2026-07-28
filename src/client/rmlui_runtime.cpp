@@ -3,6 +3,7 @@
 #include "client_log.hpp"
 #include "gta_ui_state.hpp"
 #include "openmp_plus/asset_store.hpp"
+#include "openmp_plus/ui_localization.hpp"
 #include "openmp_plus/ui_scaling.hpp"
 #include "openmp_plus/ui_visibility.hpp"
 #include "transport_module.hpp"
@@ -125,6 +126,39 @@ UiViewportInput viewportInput(const D3D9RenderBackend::FrameContext& frame)
     }
     return input;
 }
+
+std::string environmentLocaleOverride()
+{
+    std::array<char, 128> value{};
+    const DWORD length =
+        GetEnvironmentVariableA("OPENMP_PLUS_LOCALE", value.data(),
+                                static_cast<DWORD>(value.size()));
+    if (length == 0 || length >= value.size())
+        return {};
+    return std::string(value.data(), length);
+}
+
+std::string systemLocaleTag()
+{
+    std::array<wchar_t, LOCALE_NAME_MAX_LENGTH> value{};
+    const int length =
+        GetUserDefaultLocaleName(value.data(), static_cast<int>(value.size()));
+    if (length <= 1)
+        return {};
+
+    const int utf8Length =
+        WideCharToMultiByte(CP_UTF8, 0, value.data(), length - 1, nullptr, 0, nullptr, nullptr);
+    if (utf8Length <= 0)
+        return {};
+
+    std::string locale(static_cast<std::size_t>(utf8Length), '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, value.data(), length - 1, locale.data(), utf8Length,
+                            nullptr, nullptr) != utf8Length)
+    {
+        return {};
+    }
+    return locale;
+}
 } // namespace
 
 RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend,
@@ -133,6 +167,19 @@ RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend,
     : renderBackend_(renderBackend), transport_(transport),
       fileInterface_(AssetStore(assetRoot(module)))
 {
+    const std::string preferred = environmentLocaleOverride();
+    const std::string system = systemLocaleTag();
+    const UiTextCatalog catalog = uiTextCatalog(selectUiLocale(preferred, system));
+    localeTag_ = catalog.localeTag;
+    runtimeStatus_ = catalog.runtimeReady;
+    targetModifierKey_ = catalog.targetModifierKey;
+    targetCloseHint_ = catalog.targetCloseHint;
+
+    std::ostringstream message;
+    message << "RmlUi locale selected: override="
+            << (preferred.empty() ? "<auto>" : preferred) << " system="
+            << (system.empty() ? "<unknown>" : system) << " resolved=" << localeTag_ << '.';
+    ClientLog::instance().write(message.str());
 }
 
 RmlUiRuntime::~RmlUiRuntime()
@@ -281,6 +328,7 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
         return false;
     }
 
+    foundationDocument_->SetAttribute("lang", localeTag_);
     updateViewportLayout(frame);
     initialized_.store(true);
     documentLoaded_.store(true);
@@ -304,7 +352,10 @@ bool RmlUiRuntime::initializeDataModel()
         !option.RegisterMember("enabled", &TargetUiOption::enabled) ||
         !option.RegisterMember("label", &TargetUiOption::label) ||
         !constructor.RegisterArray<std::vector<TargetUiOption>>() ||
+        !constructor.Bind("ui_locale", &localeTag_) ||
         !constructor.Bind("runtime_status", &runtimeStatus_) ||
+        !constructor.Bind("target_modifier_key", &targetModifierKey_) ||
+        !constructor.Bind("target_close_hint", &targetCloseHint_) ||
         !constructor.Bind("target_active", &targetModel_.active) ||
         !constructor.Bind("target_menu_open", &targetModel_.menuOpen) ||
         !constructor.Bind("target_prompt_visible", &targetModel_.promptVisible) ||

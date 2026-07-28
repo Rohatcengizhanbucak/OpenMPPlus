@@ -14,7 +14,7 @@
                  data-if="target_active &amp;&amp; target_prompt_visible &amp;&amp; !target_menu_open">
                 <div class="target-title">{{target_title}}</div>
                 <div class="target-action" data-if="target_primary_action != ''">
-                    <span class="target-key">ALT</span>
+                    <span class="target-key">{{target_modifier_key}}</span>
                     {{target_primary_action}}
                 </div>
             </div>
@@ -28,7 +28,7 @@
                     <span class="target-index">{{it_index + 1}}</span>
                     {{option.label}}
                 </div>
-                <div class="target-footer">ESC or right click to close</div>
+                <div class="target-footer">{{target_close_hint}}</div>
             </div>
         </div>
     </body>

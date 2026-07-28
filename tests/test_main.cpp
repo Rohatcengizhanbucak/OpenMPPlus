@@ -6,6 +6,8 @@
 void runInputManagerTests();
 void runAssetStoreTests();
 void runConnectionControllerTests();
+void runDocumentControllerTests();
+void runDocumentRegistryTests();
 void runProtocolTests();
 void runRateLimiterTests();
 void runRuntimeTests();
@@ -18,6 +20,8 @@ void runUiDebuggerTests();
 void runUiLocalizationTests();
 void runUiScalingTests();
 void runUiVisibilityTests();
+void runVehicleControllerTests();
+void runVehicleRegistryTests();
 
 int main()
 {
@@ -29,6 +33,8 @@ int main()
         runRateLimiterTests();
         runSampProfileTests();
         runConnectionControllerTests();
+        runDocumentRegistryTests();
+        runDocumentControllerTests();
         runTargetRegistryTests();
         runTargetControllerTests();
         runTargetUiModelTests();
@@ -38,6 +44,8 @@ int main()
         runUiLocalizationTests();
         runUiScalingTests();
         runUiVisibilityTests();
+        runVehicleRegistryTests();
+        runVehicleControllerTests();
         std::cout << "OpenMP+ tests passed.\n";
         return 0;
     }

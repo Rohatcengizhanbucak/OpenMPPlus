@@ -1,6 +1,7 @@
 #include "client_runtime.hpp"
 
 #include "client_log.hpp"
+#include "crash_diagnostics.hpp"
 #include "d3d9_render_backend.hpp"
 #include "game_input_module.hpp"
 #include "openmp_plus/protocol.hpp"
@@ -59,6 +60,11 @@ bool ClientRuntime::initialize()
 
     if (runtime_.moduleCount() == 0)
     {
+        auto diagnostics = std::make_unique<CrashDiagnostics>(module_);
+        crashDiagnostics_ = diagnostics.get();
+        if (!runtime_.add(std::move(diagnostics)))
+            return false;
+
         auto render = std::make_unique<D3D9RenderBackend>();
         renderModule_ = render.get();
         if (!runtime_.add(std::move(render)))
@@ -157,5 +163,10 @@ extern "C"
     __declspec(dllexport) unsigned OpenMPPlus_ProtocolVersion()
     {
         return omp_plus::protocol::kProtocolVersion;
+    }
+
+    __declspec(dllexport) bool OpenMPPlus_WriteDiagnosticSnapshot()
+    {
+        return omp_plus::client::CrashDiagnostics::writeManualSnapshot();
     }
 }

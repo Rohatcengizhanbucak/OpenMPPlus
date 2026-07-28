@@ -11,6 +11,7 @@
 namespace omp_plus::client
 {
 class D3D9RenderBackend;
+class CrashDiagnostics;
 class GameInputModule;
 class RmlUiRuntime;
 class TransportModule;
@@ -44,6 +45,7 @@ class ClientRuntime
     Runtime runtime_;
     InputManager input_;
     D3D9RenderBackend* renderModule_{};
+    CrashDiagnostics* crashDiagnostics_{};
     GameInputModule* gameInputModule_{};
     RmlUiRuntime* rmlUiModule_{};
     TransportModule* transportModule_{};

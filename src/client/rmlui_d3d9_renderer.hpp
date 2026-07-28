@@ -62,6 +62,8 @@ class RmlUiD3D9Renderer final : public Rml::RenderInterface
     std::uint32_t height_{};
     std::vector<Vertex> vertices_;
     std::unordered_set<IDirect3DTexture9*> textures_;
+    std::atomic_bool viewportLogged_{};
+    std::atomic_bool scissorLogged_{};
     std::atomic_uint64_t drawCalls_{};
 };
 } // namespace omp_plus::client

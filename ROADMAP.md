@@ -1,207 +1,306 @@
-# OpenMP+ yol haritası
+# OpenMP+ Roadmap
+
+This document records the completed path from the initial transport foundation
+to the 1.0 stable platform. Checked items are implemented in the source tree and
+covered by the release gates described for each milestone.
 
 ## 0.1 — Foundation
 
-- [x] CMake tabanlı Win32 build
-- [x] Sürümlü binary frame
-- [x] HELLO/WELCOME/PING/PONG akışı
-- [x] Server-owned session
-- [x] Sequence ve replay kontrolü
-- [x] Timeout'lu input lease sistemi
-- [x] Modül yaşam döngüsü ve rollback
-- [x] Minimal ASI ve open.mp component
-- [x] Pawn readiness API'si
-- [x] Otomatik testler
+- [x] CMake-based Win32 build
+- [x] Versioned binary frame
+- [x] `HELLO/WELCOME/PING/PONG`
+- [x] Server-owned sessions
+- [x] Sequence and replay validation
+- [x] Expiring input leases
+- [x] Module lifecycle with startup rollback
+- [x] Minimal ASI and open.mp component
+- [x] Pawn readiness API
+- [x] Automated tests
 
-Çıkış kapısı: Debug ve Release build, core testleri ve gerçek open.mp component
-yükleme testi başarılı olmalıdır.
+**Release gate:** Debug and Release builds, core tests, and real open.mp component
+loading must succeed.
+
+### Outcome
+
+The foundation established a platform-independent codec, deterministic module
+startup/shutdown, and a minimal trust boundary. The component owns sessions; the
+client can report readiness but cannot authorize gameplay.
 
 ## 0.2 — Client transport
 
-- [x] Desteklenen GTA/open.mp sürüm matrisi
-- [x] Game adapter ve adres çözümleme
-- [x] Mevcut oyun bağlantısına RPC adapter'ı
-- [x] Reconnect ve heartbeat
-- [x] Paket başına rate limit
+- [x] GTA/SA-MP profile matrix
+- [x] Game adapter and address resolution
+- [x] RPC adapter over the existing game connection
+- [x] Reconnect and heartbeat
+- [x] Per-message rate limits
 - [x] Network diagnostics
 
-Çıkış kapısı: Yüz ardışık connect/disconnect döngüsünde stale session veya
-ikinci ağ bağlantısı oluşmamalıdır.
+**Release gate:** 100 consecutive connect/disconnect cycles must leave no stale
+session and must never create a second network connection.
 
-Doğrulama: Durum makinesi yüz ardışık döngü testinden geçer. Win32 adaptörü
-ayrı socket açmaz ve yalnızca oyunun mevcut RakClient nesline bağlanır.
+### Outcome
+
+The Win32 adapter attaches only to the game's RakClient instance. The portable
+connection state machine passed the 100-cycle cleanup test.
+
+### 0.3.2 transport correction
+
+The raw-data and BitStream RPC overload order was aligned with the real SA-MP
+RakClient ABI. Transmission now uses a non-owning ABI-compatible BitStream view.
+Treating a raw frame as a BitStream caused a null data read near
+`samp.dll + 0x1FAC9` on the first `HELLO`.
 
 ## 0.3 — Target vertical slice
 
 - [x] Server-owned target context
-- [x] Süreli option listesi
-- [x] Prompt ve modal menu ayrımı
-- [x] Modal input, chat, focus ve ESC davranışları
-- [x] Pawn callback
-- [x] Bozuk/stale selection testleri
+- [x] Expiring option list
+- [x] Passive prompt vs modal menu
+- [x] Modal input, chat, focus, ESC, and right-click behavior
+- [x] Pawn callbacks
+- [x] Malformed and stale selection tests
 
-Çıkış kapısı: Hiçbir kapanış yolunda keyboard, mouse veya game-controls lease'i
-takılı kalmamalıdır.
+**Release gate:** Keyboard, mouse, and game-control leases must be released on
+every close path.
 
-Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi chat, focus, ESC,
-sağ tık, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
-Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
+### Outcome
 
-0.3.2 düzeltmesi: SA-MP RakClient vtable içindeki raw-data ve BitStream RPC
-overload sırası gerçek istemci ABI düzeniyle eşleştirildi; gönderim sahiplik
-almayan ABI-uyumlu BitStream görünümüne geçirildi. Ham frame'in BitStream gibi
-yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyordu.
+Direct-select works end to end without a render dependency. Modal cleanup is
+covered across selection, chat, focus, ESC, right click, timeout, disconnect,
+visibility loss, and shutdown.
 
 ## 0.4 — UI runtime
 
 - [x] D3D9 render backend
-- [x] RmlUi context ve asset katmanı
+- [x] RmlUi context and asset boundary
 - [x] Data model binding
-- [x] Event bridge
-- [x] Modal input ownership ve GTA kontrol izolasyonu
-- [x] DPI ve safe-zone ölçekleme
+- [x] Render-to-worker event bridge
+- [x] Modal input ownership and GTA control isolation
+- [x] DPI and safe-zone scaling
 - [x] Localization
-- [x] Geliştirme debugger'ı
+- [x] Opt-in developer debugger
 
-Çıkış kapısı: Aynı runtime passive HUD, toast ve modal document üretebilmelidir.
+**Release gate:** One runtime must support passive HUD content, transient status,
+and modal documents while preserving game render/input state.
 
-D3D9 backend GTA SA 1.0 US cihazını bekler; cihaz nesnesinin vtable kopyasında
-`Reset`, `Present` ve `EndScene` çağrılarını yakalar. Render callback'leri oyun
-state block'u ile yalıtılır, device-lost/reset bildirimleri aynı yaşam döngüsünden
-geçer ve modül kapanırken yalnızca hâlâ kendisine ait hook'u geri yükler.
+### D3D9 and RmlUi foundation
 
-RmlUi Core ve FreeType sabit commit'lerden statik bağlanır. İlk oyun frame'inde
-tek context oluşturulur; paketli RML, RCSS ve font dosyaları yalnızca ASI
-yanındaki `openmp-plus/ui` kökünden okunur. Yol çözümleyici mutlak yolları,
-üst-dizin geçişlerini ve bozuk girdileri reddeder. Pasif foundation document,
-aynı D3D9 state-block sözleşmesi içinde update/render edilir.
+The backend waits for the GTA SA 1.0 US device and installs a per-device vtable
+copy for `Reset`, `Present`, and `EndScene`. Each render callback is isolated by
+a complete state block. Device-lost/reset events and ownership-aware shutdown
+share the same lifecycle.
 
-0.4.2 düzeltmesi: Gameplay'in `2048x1024` ara render target'ı UI çiziminden
-çıkarıldı. RmlUi yalnız implicit swap-chain backbuffer'ı `1920x1080` aktifken
-çizilir; böylece gameplay ve ESC görünümünde overlay tek kopya kalır.
+RmlUi Core and FreeType are linked at fixed commits. One context is created on
+the first valid game frame. RML, RCSS, fonts, and licenses are read only through
+the root-confined asset interface beside the ASI.
 
-0.4.3 düzeltmesi: Passive RmlUi document artık transport `ready` olmadan, oyuncu
-dünyası/HUD hazır değilken veya GTA ana menü, pause ya da front-end menüsündeyken
-gösterilmez. ESC ile pause açıldığında document gizlenir, oyuna dönünce yeniden
-gösterilir; GTA durum belleği okunamazsa görünürlük güvenli biçimde kapalı kalır.
+### 0.4.2 — Backbuffer selection
 
-0.4.4 ilerlemesi: Server-owned `TargetController::Snapshot`, transport worker'dan
-render thread'ine kilitli bir snapshot köprüsüyle taşınır. RmlUi `openmp_plus`
-data model'i runtime durumu, target/context kimlikleri, başlık, prompt/menu durumu
-ve seçenek dizisini bağlar. `foundation.rml` artık bu veriden passive prompt ve
-salt-okunur modal seçenek görünümü üretir; aksiyon event'leri bir sonraki Event
-Bridge maddesinin kapsamındadır.
+The 2048x1024 intermediate gameplay render target was excluded from UI drawing.
+RmlUi renders only while the implicit 1920x1080 swap-chain backbuffer is active,
+preventing a duplicated overlay after gameplay composition.
 
-0.4.5 ilerlemesi: RmlUi `target_select` callback'i render thread'inde controller
-veya network nesnesine dokunmaz; kimlikleri en fazla 16 öğelik bir komut kuyruğuna
-yazar. Transport worker menünün hâlâ açık olduğunu, context/target kimliklerini ve
-option durumunu kendi güncel snapshot'ından yeniden doğrular; yalnız geçerli seçim
-`TARGET_SELECT` paketine dönüşür. Modal açılışta Win32 fare konumu RmlUi context'ine
-aktarılır, cursor görünür ve serbest hâle getirilir; kapanış, focus/ESC, visibility
-ve shutdown yolları cursor/clip durumunu geri yükler.
+### 0.4.3 — Visibility gate
 
-Canlı doğrulama: GTA SA 1.0 US oturumunda `/omptarget` ile yayınlanan context
-ALT ile modal duruma geçti. Sol tık RmlUi tarafından `option=1` olarak kuyruğa
-alındı, transport worker aynı context/target/option üçlüsünü kabul etti ve server
-seçimi tükettikten sonra `TARGET_CLEAR` döndürdü. Menü kapanışında modal cursor
-durumu ve input lease'i aynı frame zincirinde bırakıldı.
+The document remains hidden until transport is ready, the player world/HUD is
+ready, and GTA is not in main, pause, or front-end menus. Invalid state pointers
+fail closed.
 
-0.4.6 düzeltmesi: Modal görünürken GTA SA 1.0 US `CPad::UpdatePads` çıkışındaki
-pad, keyboard ve mouse state'i nötrlenir; kapanıştan sonra dört frame geçiş
-temizliği uygulanır. ESC, ALT ve fare tuşları fiziksel olarak bırakılmadan bu
-geçiş başlamaz. GTA executable içindeki `SetCursorPos` import'u yalnız modal
-ömrü boyunca korunur, bu nedenle oyun cursor'u merkeze çekemez ve tıklama kameraya
-gitmez. ESC ham input'ta target controller tarafından tüketilirken nötrlenen oyun
-state'i pause menüsüne ulaşmaz. WASD/hareket tuşları artık modal context'i kapatmaz;
-örnek target süresi 30 saniyeye çıkarılmıştır.
+### 0.4.4 — Data model
 
-0.4.7 düzeltmesi: Modal kapanışında yalnız runtime'ın yaptığı `ShowCursor`
-artışlarını geri almak yeterli değildi; oyun veya başka bir mod sayaç değerini
-modal ömründe değiştirdiğinde Win32 cursor'u görünür kalabiliyordu. Kapanışa
-foreground GTA penceresinde cursor sayacını gizli değere indirme, cursor'u client
-merkezine taşıma, null cursor uygulama ve önceki clip alanını geri yükleme
-eklendi. Bu sürüm Win32 sahipliğini temizledi, ancak sonraki canlı test SA-MP'nin
-ayrı Direct3D cursor modunun açık kalabildiğini ortaya çıkardı.
+`TargetController::Snapshot` crosses from the transport worker to the render
+thread through a locked copy. The `openmp_plus` data model binds runtime state,
+context/target IDs, title, prompt/modal state, and option arrays.
 
-0.4.8 düzeltmesi: Canlı test 0.4.7'nin Win32 cursor sayacını kapatmasına rağmen
-SA-MP'nin Direct3D cursor modunun açık kalabildiğini gösterdi. DL-R1 için giriş
-noktası, `CGame` referansı ve `SetCursorMode` prologue imzası doğrulanan bir
-cursor bridge eklendi. Target modalı yalnız SA-MP cursor modu boşta olduğunda
-mode 2 sahipliği alır; kapanışta sahiplik hâlâ kendisindeyse mode 0'a immediate
-olarak döner. Profil, imza, `CGame` veya mevcut cursor modu doğrulanamazsa sabit
-offset çağrısı yapılmaz ve Win32/D3D fallback kullanılır.
+### 0.4.5 — Event bridge
 
-0.4.9 düzeltmesi: RmlUi'nin `cursor: pointer` hover stili Win32
-`SetCursor(IDC_HAND)` çağrısıyla SA-MP'nin Direct3D cursor'unu görsel olarak
-ezebiliyordu. SA-MP cursor bridge modal sahipliğini aldığı sürece RmlUi sistem
-arayüzünün native cursor güncellemeleri durdurulur; hover ve disabled durumları
-artık aynı SA-MP cursor'unu korur. Modal kapanışından sonra gerçekleşen hover
-reset'i de native cursor'a ulaşamaz. RmlUi cursor güncellemelerine yalnız fallback
-modal gerçekten açıkken izin verilir.
+RmlUi selection callbacks enqueue IDs into a bounded 16-entry queue. The
+transport worker revalidates modal state, context, target, and option before
+sending `TARGET_SELECT`.
 
-0.4.10 görünüm iyileştirmesi: Etkin target seçenekleri hover sırasında daha açık
-turkuaz arka plan, belirgin çerçeve ve parlak index rozeti kullanır. Normal durumda
-aynı kalınlıkta saydam çerçeve bulunduğu için hover geçişi yerleşimi oynatmaz;
-disabled seçenekler bu efekti almaz.
+Live GTA validation opened `/omptarget` with ALT, queued a left-click selection,
+passed worker and server validation, received `TARGET_CLEAR`, and released cursor
+and input state in the same frame chain.
 
-0.4.11 ilerlemesi: Runtime GTA sürecinin DPI farkındalık modunu değiştirmeden
-pencere DPI değerini ve backbuffer/client oranını okur. RmlUi DP oranı bu iki
-ölçeğin güvenli büyüğünden üretilir ve aşırı değerler sınırlandırılır. Document
-içindeki tek `safe-zone` kökü kısa kenar overscan payını ve 16:9'dan geniş
-backbuffer'larda merkezlenmiş yatay koruma alanını kullanır. Hesaplama saf core
-fonksiyonu olarak 1080p, yüksek DPI, DPI virtualization, ultrawide ve uç oran
-testleriyle doğrulanır. Top-right diagnostic badge GTA silah/para HUD alanını
-ayrıca rezerve eder. Canlı 1920x1080 / 120 DPI oturumu `dpRatio=1.25` ve
-`safe=27,27,27,27` üretti; rozet GTA HUD alanından ayrıldı, target modalı SA-MP
-cursor mode 2 sahipliğini korudu ve kapanışta mode 0'a temiz biçimde döndü.
+### 0.4.6 — Physical input isolation
 
-0.4.12 ilerlemesi: İstemciye platformdan bağımsız Türkçe ve İngilizce UI
-katalogları eklendi. `OPENMP_PLUS_LOCALE` süreç tercihi önce, Windows kullanıcı
-dili ikinci sırada değerlendirilir; tanınmayan veya eksik locale İngilizceye
-güvenli biçimde düşer. Locale etiketi ve istemciye ait runtime, modifier ve modal
-kapanış metinleri RmlUi data model'ine bağlanır. Server-owned target başlığı ve
-option metinleri istemci tarafından çevrilmez. Locale ayrıştırma, override
-önceliği, sistem dili ve fallback davranışı otomatik testlerle doğrulandı. Canlı
-`tr-TR` oturumu `resolved=tr` kaydı üretti; Türkçe diagnostic metni doğru
-çizilirken modal cursor açılış/kapanış yaşam döngüsü korunmaya devam etti.
+When a modal is visible, GTA SA 1.0 US pad, keyboard, and mouse state is
+neutralized after the original `CPad::UpdatePads`. Closing waits for physical
+ESC/ALT/mouse release and applies four transition frames.
 
-0.4.13 ilerlemesi: RmlUi'nin yerleşik debugger kütüphanesi istemciye bağlandı,
-ancak normal oyuncu oturumlarında kapalı tutuldu. Yalnız
-`OPENMP_PLUS_UI_DEBUGGER=1` süreç tercihiyle hazırlanır ve `F10` basma kenarıyla
-açılıp kapanır. Tuş basılı tutulduğunda tekrarlı toggle üretilmez. Debugger
-görünürken target modalıyla aynı SA-MP cursor, cursor-warp koruması ve GTA pad
-nötrleme katmanını kullanır; transport, dünya veya HUD görünürlük kapısı
-kapanırsa zorla gizlenip input sahipliğini bırakır. Opt-in ayrıştırması ve
-görünürlük durum makinesi otomatik testlerle doğrulandı. Canlı GTA SA 1.0 US
-oturumunda debugger birden fazla kez açılıp kapatıldı, tıklamalar RmlUi tarafından
-işlendi ve SA-MP cursor mode 2 her normal kapanışta mode 0'a döndü.
+The GTA `SetCursorPos` import is guarded during modal ownership, preventing game
+cursor recentering and camera movement. WASD and other gameplay keys no longer
+close the context; they remain isolated while the modal is open.
+
+### 0.4.7 — Win32 cursor cleanup
+
+Shutdown/close cleanup now hides the cursor for the foreground GTA window,
+recenters it, applies a null cursor, and restores the previous clip rectangle.
+This fixed Win32 display-count ownership but revealed SA-MP's separate Direct3D
+cursor mode.
+
+### 0.4.8 — SA-MP cursor bridge
+
+For DL-R1, the PE entry point, `CGame` reference, and `SetCursorMode` prologue are
+validated before fixed-offset calls. A modal acquires cursor mode 2 only from
+mode 0 and returns to mode 0 only while ownership and the same runtime instance
+remain valid.
+
+Unsupported profiles use the guarded Win32/D3D fallback.
+
+### 0.4.9 — RmlUi cursor policy
+
+Native RmlUi cursor updates are disabled while SA-MP owns the Direct3D cursor.
+Hover styles can no longer replace that cursor. Native cursor updates remain
+available only in the fallback modal.
+
+### 0.4.10 — Target hover feedback
+
+Enabled options gained a brighter turquoise hover surface, fixed-width border,
+and highlighted index badge. Normal options retain a transparent border of the
+same width, preventing layout movement. Disabled options do not receive hover.
+
+### 0.4.11 — DPI and safe zones
+
+Window DPI and backbuffer/client ratios are combined without changing the
+process DPI-awareness mode. A shared safe-zone protects overscan, centers a 16:9
+design area on ultrawide backbuffers, and reserves GTA's weapon/money HUD area.
+
+The pure layout function is tested at 1080p, high DPI, DPI virtualization, 21:9,
+and extreme ultrawide ratios. A live 1920x1080 / 120 DPI run produced
+`dpRatio=1.25` and `safe=27,27,27,27`.
+
+### 0.4.12 — Localization
+
+Platform-independent English and Turkish shell catalogs were added. Process
+override takes precedence over Windows user locale; invalid or unsupported
+values fall back to English. Server-owned target and document text is not
+translated by the client.
+
+### 0.4.13 — Developer debugger
+
+RmlUi's debugger is linked but created only with
+`OPENMP_PLUS_UI_DEBUGGER=1`. `F10` toggles it on the press edge. The debugger
+shares cursor, cursor-warp, and physical input isolation with feature modals and
+is forcibly hidden when the visibility gate closes.
 
 ## 0.5 — Server-authoritative UI
 
-- [ ] Document session registry
-- [ ] Allowed action/slot sözleşmesi
-- [ ] Request expiration
-- [ ] Inventory/storage örneği
-- [ ] Payload fuzz testleri
+- [x] Document session registry
+- [x] Allowed action/slot contract
+- [x] Request expiration
+- [x] Inventory/storage example
+- [x] Payload fuzz tests
 
-Çıkış kapısı: İstemci, açılmamış document veya izin verilmemiş action için Pawn
-callback'i tetikleyememelidir.
+**Release gate:** A client must not trigger a Pawn callback for an unpublished
+document or unauthorized action.
+
+### Outcome
+
+Each publication has an unpredictable document session, strict TTL, up to 16
+typed slots, and up to 8 allowed actions. Actions match an exact slot. Disabled
+state, wrong sessions/IDs, expiration, and unauthorized payloads are rejected
+before callback dispatch.
+
+The client never loads server-supplied RML or asset paths. It renders the typed
+model through the packaged foundation template. The `/ompstorage` example
+demonstrates enabled, locked, and document-wide actions.
+
+### Live validation
+
+A GTA SA 1.0 US session opened `/ompstorage` with two slots and three actions.
+`action=1, slot=1` passed render-queue, worker, and component-registry validation.
+The server close response removed the document and returned SA-MP cursor mode
+from 2 to 0. Timeout and ESC paths also released input.
+
+The live Win32 ASI, component, AMX, and UI assets matched their source hashes.
 
 ## 0.6 — Release platform
 
-- [ ] Signed manifest
-- [ ] Stable ve canary kanalları
-- [ ] Atomic update ve rollback
-- [ ] Component/client uyumluluk tablosu
-- [ ] Source, storage ve live hash doğrulaması
+- [x] Signed manifest
+- [x] Stable and canary channels
+- [x] Transactional update and rollback
+- [x] Component/client compatibility matrix
+- [x] Source, storage, and live hash verification
 
-Çıkış kapısı: Eksik veya geçersiz imzalı paket kurulmadan reddedilmelidir.
+**Release gate:** Missing, invalidly signed, incompatible, or tampered packages
+must be rejected before any live file is changed.
+
+### Outcome
+
+The manifest records scope, safe relative path, size, and SHA-256 for every
+artifact. Exact manifest bytes are signed by a trusted RSA-3072-or-stronger key.
+The public key is supplied independently and its fingerprint must match the
+manifest.
+
+The installer stages and backs up files on the same volume, journals every
+operation, and automatically reverses applied entries after an apply or
+final-hash failure. A committed transaction supports separate manual restore.
+
+The integration suite covers tampering, wrong channels, path traversal,
+immutable release roots, source/storage/live equality, successful install,
+manual restore, and injected mid-apply failure.
+
+### Live 0.6 validation record
+
+A nine-artifact `canary/0.6.0` package was built from real Win32 ASI, component,
+Pawn AMX, and UI outputs and signed with a local RSA-3072 validation key. The
+transactional installer backed up 0.5 files and applied the package across two
+live roots. Signature, storage, source, and live gates all returned valid; the
+server loaded `OpenMP+ (0.6.0.0)` and reached foundation-ready state.
+
+That validation key and package were not published to GitHub.
 
 ## 1.0 — Stable platform
 
-- [ ] Kararlı Pawn API
-- [ ] Geriye uyumluluk politikası
-- [ ] Target, UI ve Vehicle modülleri
-- [ ] Crash diagnostics
-- [ ] Sürüm yükseltme rehberi
-- [ ] Tam entegrasyon test paketi
+- [x] Stable Pawn API
+- [x] Backward-compatibility policy
+- [x] Target, UI, and Vehicle modules
+- [x] Crash diagnostics
+- [x] 1.0 upgrade guide
+- [x] Complete integration test suite
+
+**Release gate:** Pawn API, feature capability matrix, platform SemVer, and wire
+protocol must be independently queryable. Target/UI/Vehicle lifecycles must pass
+through real codec frames together, and no modal/input resource may remain owned
+after the test.
+
+### Stable API
+
+`OMPPLUS_API_VERSION` is fixed at `1`. Runtime version and per-player capability
+queries are available. 1.x compatibility, deprecation, SemVer, and protocol
+change rules are documented.
+
+The 1.0 component keeps protocol-1 handshakes with older clients while masking:
+
+- Target below client 0.3,
+- UI below client 0.5,
+- Vehicle below client 1.0.
+
+### Vehicle module
+
+The server publishes expiring health, fuel, speed, and state flags. The passive
+HUD does not own input. The decoder rejects unknown flags, out-of-range values,
+truncation, and trailing bytes. TTL, clear, disconnect, handshake loss, and
+runtime stop all clear state.
+
+### Crash diagnostics
+
+The Win32 runtime writes exception/register and loaded-module text reports plus
+minidumps, then chains the previous unhandled-exception filter. A manual
+diagnostic export is validated through real ASI load/export/stop/unload.
+
+### Integration coverage
+
+The core integration executable runs handshake, session/sequence, Target,
+Document, and Vehicle flows through real codec bytes. The release integration
+suite independently verifies signing, tampering, source/storage/live hashes,
+installation, and rollback.
+
+## Current status
+
+The source baseline is `1.0.0` with Pawn API `1` and wire protocol `1`. Future
+1.x work must preserve the stable API and backward-compatibility policy.
+
+Published release readiness is still determined by the signed package,
+compatibility, automated test, and source/storage/live verification gates—not by
+the roadmap checkbox alone.

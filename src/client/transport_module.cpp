@@ -15,7 +15,7 @@ bool keyDown(int key)
 }
 } // namespace
 
-TransportModule::TransportModule(InputManager& input) : target_(input) {}
+TransportModule::TransportModule(InputManager& input) : target_(input), document_(input) {}
 
 std::string_view TransportModule::name() const
 {
@@ -33,7 +33,16 @@ bool TransportModule::start()
         std::lock_guard lock(targetSnapshotMutex_);
         targetSnapshot_ = {};
     }
+    {
+        std::lock_guard lock(documentSnapshotMutex_);
+        documentSnapshot_ = {};
+    }
+    {
+        std::lock_guard lock(vehicleSnapshotMutex_);
+        vehicleSnapshot_ = {};
+    }
     clearTargetSelections();
+    clearDocumentActions();
     try
     {
         worker_ = std::jthread([this](std::stop_token stopToken) { run(stopToken); });
@@ -60,6 +69,7 @@ void TransportModule::requestStop() noexcept
     targetMenuOpen_.store(false);
     active_.store(false);
     clearTargetSelections();
+    clearDocumentActions();
     if (worker_.joinable())
         worker_.request_stop();
 }
@@ -97,6 +107,37 @@ bool TransportModule::queueTargetSelection(TargetUiSelection selection)
     return true;
 }
 
+DocumentController::Snapshot TransportModule::documentSnapshot() const
+{
+    std::lock_guard lock(documentSnapshotMutex_);
+    return documentSnapshot_;
+}
+
+VehicleController::Snapshot TransportModule::vehicleSnapshot() const
+{
+    std::lock_guard lock(vehicleSnapshotMutex_);
+    return vehicleSnapshot_;
+}
+
+bool TransportModule::queueDocumentAction(protocol::UiDocumentActionRequest request)
+{
+    if (!active_.load() || !ready_.load() || request.documentSessionId == 0 ||
+        request.documentId == 0 || request.actionId == 0)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(documentActionMutex_);
+    if (!active_.load() || !ready_.load() ||
+        documentActions_.size() >= kMaxQueuedDocumentActions)
+    {
+        return false;
+    }
+
+    documentActions_.push_back(std::move(request));
+    return true;
+}
+
 void TransportModule::run(std::stop_token stopToken)
 {
     using namespace std::chrono_literals;
@@ -115,6 +156,20 @@ void TransportModule::run(std::stop_token stopToken)
         {
             const std::vector<std::uint8_t> payload = protocol::encodeTargetSelection(selection);
             return controller_.sendApplication(protocol::MessageType::TargetSelect, payload, now);
+        });
+    document_.setActionSender(
+        [this](const protocol::UiDocumentActionRequest& request,
+               DocumentController::Clock::time_point now)
+        {
+            return controller_.sendApplication(protocol::MessageType::UiDocumentAction,
+                                               protocol::encodeUiDocumentAction(request), now);
+        });
+    document_.setCloseSender(
+        [this](std::uint64_t documentSessionId, DocumentController::Clock::time_point now)
+        {
+            return controller_.sendApplication(
+                protocol::MessageType::UiDocumentClose,
+                protocol::encodeUiDocumentClose(documentSessionId), now);
         });
 
     controller_.start();
@@ -135,8 +190,13 @@ void TransportModule::run(std::stop_token stopToken)
             if (currentState != ConnectionController::State::Ready)
             {
                 target_.clear();
+                document_.clear();
+                vehicle_.clear();
                 clearTargetSelections();
+                clearDocumentActions();
                 publishTargetSnapshot();
+                publishDocumentSnapshot();
+                publishVehicleSnapshot();
             }
             previousState = currentState;
         }
@@ -144,15 +204,25 @@ void TransportModule::run(std::stop_token stopToken)
         {
             const TargetController::Clock::time_point now = TargetController::Clock::now();
             drainTargetSelections(now);
-            target_.tick(readTargetInput(), now);
+            drainDocumentActions(now);
+            document_.tick(readDocumentInput(), now);
+            if (!document_.snapshot(now).active)
+                target_.tick(readTargetInput(), now);
             publishTargetSnapshot(now);
+            publishDocumentSnapshot(now);
+            publishVehicleSnapshot(now);
         }
         std::this_thread::sleep_for(50ms);
     }
 
     target_.clear();
+    document_.clear();
+    vehicle_.clear();
     clearTargetSelections();
+    clearDocumentActions();
     publishTargetSnapshot();
+    publishDocumentSnapshot();
+    publishVehicleSnapshot();
     ready_.store(false);
     controller_.stop();
     const ConnectionController::Diagnostics& diagnostics = controller_.diagnostics();
@@ -198,6 +268,74 @@ void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
         target_.applyClear(contextId, now);
         publishTargetSnapshot(now);
         ClientLog::instance().write("Target context cleared.");
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::UiDocumentOpen)
+    {
+        protocol::UiDocumentOpen document;
+        if (!protocol::decodeUiDocumentOpen(frame.payload, document))
+        {
+            ClientLog::instance().write("Rejected malformed UI document.");
+            return;
+        }
+
+        target_.clear();
+        clearTargetSelections();
+        publishTargetSnapshot(now);
+        if (!document_.applyOpen(std::move(document), now))
+        {
+            ClientLog::instance().write("Rejected invalid UI document.");
+            return;
+        }
+        publishDocumentSnapshot(now);
+        ClientLog::instance().write("Server-authoritative UI document opened.");
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::UiDocumentClose)
+    {
+        std::uint64_t documentSessionId{};
+        if (!protocol::decodeUiDocumentClose(frame.payload, documentSessionId))
+        {
+            ClientLog::instance().write("Rejected malformed UI document close.");
+            return;
+        }
+        document_.applyClose(documentSessionId);
+        clearDocumentActions();
+        publishDocumentSnapshot(now);
+        ClientLog::instance().write("Server-authoritative UI document closed.");
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::VehicleState)
+    {
+        protocol::VehicleState state;
+        if (!protocol::decodeVehicleState(frame.payload, state) ||
+            !vehicle_.apply(state, now))
+        {
+            ClientLog::instance().write("Rejected malformed vehicle state.");
+            return;
+        }
+        publishVehicleSnapshot(now);
+        std::ostringstream message;
+        message << "Server-authoritative vehicle state received: vehicle="
+                << state.vehicleId << " speed=" << state.speedKph << '.';
+        ClientLog::instance().write(message.str());
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::VehicleClear)
+    {
+        std::uint32_t vehicleId{};
+        if (!protocol::decodeVehicleClear(frame.payload, vehicleId))
+        {
+            ClientLog::instance().write("Rejected malformed vehicle clear.");
+            return;
+        }
+        vehicle_.applyClear(vehicleId);
+        publishVehicleSnapshot(now);
+        ClientLog::instance().write("Server-authoritative vehicle state cleared.");
     }
 }
 
@@ -246,11 +384,72 @@ void TransportModule::clearTargetSelections()
     targetSelections_.clear();
 }
 
+void TransportModule::publishDocumentSnapshot(DocumentController::Clock::time_point now)
+{
+    DocumentController::Snapshot snapshot = document_.snapshot(now);
+    std::lock_guard lock(documentSnapshotMutex_);
+    if (documentSnapshot_ != snapshot)
+        documentSnapshot_ = std::move(snapshot);
+}
+
+void TransportModule::drainDocumentActions(DocumentController::Clock::time_point now)
+{
+    std::deque<protocol::UiDocumentActionRequest> pending;
+    {
+        std::lock_guard lock(documentActionMutex_);
+        pending.swap(documentActions_);
+    }
+
+    for (const protocol::UiDocumentActionRequest& request : pending)
+    {
+        const DocumentController::Snapshot current = document_.snapshot(now);
+        if (!isUiDocumentActionAllowed(current, request))
+        {
+            std::ostringstream message;
+            message << "Rejected stale UI document event: session="
+                    << request.documentSessionId << " document=" << request.documentId
+                    << " action=" << request.actionId << " slot=" << request.slotId << '.';
+            ClientLog::instance().write(message.str());
+            continue;
+        }
+
+        const bool sent = document_.perform(request, now);
+        std::ostringstream message;
+        message << (sent ? "Accepted" : "Rejected")
+                << " UI document event: session=" << request.documentSessionId
+                << " document=" << request.documentId << " action=" << request.actionId
+                << " slot=" << request.slotId << '.';
+        ClientLog::instance().write(message.str());
+    }
+}
+
+void TransportModule::clearDocumentActions()
+{
+    std::lock_guard lock(documentActionMutex_);
+    documentActions_.clear();
+}
+
+void TransportModule::publishVehicleSnapshot(VehicleController::Clock::time_point now)
+{
+    VehicleController::Snapshot snapshot = vehicle_.snapshot(now);
+    std::lock_guard lock(vehicleSnapshotMutex_);
+    if (vehicleSnapshot_ != snapshot)
+        vehicleSnapshot_ = std::move(snapshot);
+}
+
 TargetController::InputState TransportModule::readTargetInput() const
 {
     return {.focused = Win32RakTransport::isGameFocused(),
             .textInput = transport_.isTextInputActive(),
             .alt = keyDown(VK_MENU),
+            .escape = keyDown(VK_ESCAPE),
+            .rightMouse = keyDown(VK_RBUTTON)};
+}
+
+DocumentController::InputState TransportModule::readDocumentInput() const
+{
+    return {.focused = Win32RakTransport::isGameFocused(),
+            .textInput = transport_.isTextInputActive(),
             .escape = keyDown(VK_ESCAPE),
             .rightMouse = keyDown(VK_RBUTTON)};
 }

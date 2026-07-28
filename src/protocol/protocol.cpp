@@ -4,6 +4,7 @@
 #include <array>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_set>
 
 namespace omp_plus::protocol
@@ -128,6 +129,11 @@ class Reader
     case MessageType::TargetClear:
     case MessageType::TargetMode:
     case MessageType::TargetSelect:
+    case MessageType::UiDocumentOpen:
+    case MessageType::UiDocumentClose:
+    case MessageType::UiDocumentAction:
+    case MessageType::VehicleState:
+    case MessageType::VehicleClear:
         return true;
     }
     return false;
@@ -143,6 +149,16 @@ void writeVersion(Writer& writer, Version version)
 [[nodiscard]] bool readVersion(Reader& reader, Version& version)
 {
     return reader.u16(version.major) && reader.u16(version.minor) && reader.u16(version.patch);
+}
+
+[[nodiscard]] bool containsNull(std::string_view value)
+{
+    return value.find('\0') != std::string_view::npos;
+}
+
+[[nodiscard]] bool containsNull(std::span<const std::uint8_t> value)
+{
+    return std::find(value.begin(), value.end(), std::uint8_t{0}) != value.end();
 }
 } // namespace
 
@@ -418,6 +434,290 @@ bool decodeTargetSelection(std::span<const std::uint8_t> bytes, TargetSelection&
     return reader.u64(selection.contextId) && reader.u32(selection.targetId) &&
            reader.u32(selection.optionId) && reader.remaining() == 0 && selection.contextId != 0 &&
            selection.targetId != 0 && selection.optionId != 0;
+}
+
+std::vector<std::uint8_t> encodeUiDocumentOpen(const UiDocumentOpen& document)
+{
+    if (document.documentSessionId == 0 || document.documentId == 0 ||
+        document.title.size() > kMaximumUiDocumentTitleBytes ||
+        containsNull(document.title) ||
+        document.slots.size() > kMaximumUiDocumentSlots || document.actions.empty() ||
+        document.actions.size() > kMaximumUiDocumentActions)
+    {
+        throw std::invalid_argument("OpenMP+ UI document is invalid.");
+    }
+
+    Writer writer;
+    writer.u64(document.documentSessionId);
+    writer.u32(document.documentId);
+    writer.u32(document.lifetimeMilliseconds);
+    writer.u8(static_cast<std::uint8_t>(document.title.size()));
+    writer.raw(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(document.title.data()), document.title.size()));
+    writer.u8(static_cast<std::uint8_t>(document.slots.size()));
+
+    std::unordered_set<std::uint32_t> slotIds;
+    for (const UiDocumentSlot& slot : document.slots)
+    {
+        if (slot.id == 0 || slot.label.size() > kMaximumUiSlotLabelBytes ||
+            slot.value.size() > kMaximumUiSlotValueBytes || containsNull(slot.label) ||
+            containsNull(slot.value) || !slotIds.insert(slot.id).second)
+        {
+            throw std::invalid_argument("OpenMP+ UI document slot is invalid.");
+        }
+
+        writer.u32(slot.id);
+        writer.u8(slot.enabled ? 1 : 0);
+        writer.u8(static_cast<std::uint8_t>(slot.label.size()));
+        writer.raw(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(slot.label.data()), slot.label.size()));
+        writer.u8(static_cast<std::uint8_t>(slot.value.size()));
+        writer.raw(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(slot.value.data()), slot.value.size()));
+    }
+
+    writer.u8(static_cast<std::uint8_t>(document.actions.size()));
+    std::unordered_set<std::uint32_t> actionIds;
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(UiActionFlag::CloseOnSuccess) |
+        static_cast<std::uint16_t>(UiActionFlag::AllowPayload);
+    for (const UiDocumentAction& action : document.actions)
+    {
+        if (action.id == 0 || action.label.size() > kMaximumUiActionLabelBytes ||
+            containsNull(action.label) || (action.flags & ~allowedFlags) != 0 ||
+            !actionIds.insert(action.id).second ||
+            (action.slotId != 0 && !slotIds.contains(action.slotId)))
+        {
+            throw std::invalid_argument("OpenMP+ UI document action is invalid.");
+        }
+
+        writer.u32(action.id);
+        writer.u32(action.slotId);
+        writer.u16(action.flags);
+        writer.u8(action.enabled ? 1 : 0);
+        writer.u8(static_cast<std::uint8_t>(action.label.size()));
+        writer.raw(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(action.label.data()), action.label.size()));
+    }
+    return writer.take();
+}
+
+bool decodeUiDocumentOpen(std::span<const std::uint8_t> bytes, UiDocumentOpen& document)
+{
+    Reader reader(bytes);
+    std::uint8_t titleBytes{};
+    std::uint8_t slotCount{};
+    if (!reader.u64(document.documentSessionId) || !reader.u32(document.documentId) ||
+        !reader.u32(document.lifetimeMilliseconds) || !reader.u8(titleBytes) ||
+        titleBytes > kMaximumUiDocumentTitleBytes)
+    {
+        return false;
+    }
+
+    std::span<const std::uint8_t> title;
+    if (!reader.raw(titleBytes, title) || containsNull(title) || !reader.u8(slotCount) ||
+        slotCount > kMaximumUiDocumentSlots)
+    {
+        return false;
+    }
+    document.title.assign(reinterpret_cast<const char*>(title.data()), title.size());
+    document.slots.clear();
+    document.slots.reserve(slotCount);
+
+    std::unordered_set<std::uint32_t> slotIds;
+    for (std::uint8_t index = 0; index < slotCount; ++index)
+    {
+        UiDocumentSlot slot;
+        std::uint8_t enabled{};
+        std::uint8_t labelBytes{};
+        std::uint8_t valueBytes{};
+        if (!reader.u32(slot.id) || !reader.u8(enabled) || enabled > 1 ||
+            !reader.u8(labelBytes) || labelBytes > kMaximumUiSlotLabelBytes)
+        {
+            return false;
+        }
+
+        std::span<const std::uint8_t> label;
+        std::span<const std::uint8_t> value;
+        if (!reader.raw(labelBytes, label) || containsNull(label) ||
+            !reader.u8(valueBytes) ||
+            valueBytes > kMaximumUiSlotValueBytes || !reader.raw(valueBytes, value) ||
+            containsNull(value) || slot.id == 0 || !slotIds.insert(slot.id).second)
+        {
+            return false;
+        }
+        slot.enabled = enabled != 0;
+        slot.label.assign(reinterpret_cast<const char*>(label.data()), label.size());
+        slot.value.assign(reinterpret_cast<const char*>(value.data()), value.size());
+        document.slots.push_back(std::move(slot));
+    }
+
+    std::uint8_t actionCount{};
+    if (!reader.u8(actionCount) || actionCount == 0 ||
+        actionCount > kMaximumUiDocumentActions)
+    {
+        return false;
+    }
+    document.actions.clear();
+    document.actions.reserve(actionCount);
+
+    std::unordered_set<std::uint32_t> actionIds;
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(UiActionFlag::CloseOnSuccess) |
+        static_cast<std::uint16_t>(UiActionFlag::AllowPayload);
+    for (std::uint8_t index = 0; index < actionCount; ++index)
+    {
+        UiDocumentAction action;
+        std::uint8_t enabled{};
+        std::uint8_t labelBytes{};
+        if (!reader.u32(action.id) || !reader.u32(action.slotId) ||
+            !reader.u16(action.flags) || (action.flags & ~allowedFlags) != 0 ||
+            !reader.u8(enabled) || enabled > 1 || !reader.u8(labelBytes) ||
+            labelBytes > kMaximumUiActionLabelBytes)
+        {
+            return false;
+        }
+
+        std::span<const std::uint8_t> label;
+        if (!reader.raw(labelBytes, label) || containsNull(label) || action.id == 0 ||
+            !actionIds.insert(action.id).second ||
+            (action.slotId != 0 && !slotIds.contains(action.slotId)))
+        {
+            return false;
+        }
+        action.enabled = enabled != 0;
+        action.label.assign(reinterpret_cast<const char*>(label.data()), label.size());
+        document.actions.push_back(std::move(action));
+    }
+
+    if (document.documentSessionId == 0 || document.documentId == 0 ||
+        reader.remaining() != 0)
+    {
+        return false;
+    }
+    if (document.lifetimeMilliseconds == 0)
+        document.lifetimeMilliseconds = kDefaultUiDocumentLifetimeMilliseconds;
+    document.lifetimeMilliseconds =
+        std::min(document.lifetimeMilliseconds, kMaximumUiDocumentLifetimeMilliseconds);
+    return true;
+}
+
+std::vector<std::uint8_t> encodeUiDocumentClose(std::uint64_t documentSessionId)
+{
+    Writer writer;
+    writer.u64(documentSessionId);
+    return writer.take();
+}
+
+bool decodeUiDocumentClose(std::span<const std::uint8_t> bytes,
+                           std::uint64_t& documentSessionId)
+{
+    Reader reader(bytes);
+    return reader.u64(documentSessionId) && reader.remaining() == 0;
+}
+
+std::vector<std::uint8_t>
+encodeUiDocumentAction(const UiDocumentActionRequest& request)
+{
+    if (request.documentSessionId == 0 || request.documentId == 0 ||
+        request.actionId == 0 || request.payload.size() > kMaximumUiActionPayloadBytes ||
+        containsNull(request.payload))
+    {
+        throw std::invalid_argument("OpenMP+ UI document action request is invalid.");
+    }
+
+    Writer writer;
+    writer.u64(request.documentSessionId);
+    writer.u32(request.documentId);
+    writer.u32(request.actionId);
+    writer.u32(request.slotId);
+    writer.u8(static_cast<std::uint8_t>(request.payload.size()));
+    writer.raw(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(request.payload.data()), request.payload.size()));
+    return writer.take();
+}
+
+bool decodeUiDocumentAction(std::span<const std::uint8_t> bytes,
+                            UiDocumentActionRequest& request)
+{
+    Reader reader(bytes);
+    std::uint8_t payloadBytes{};
+    if (!reader.u64(request.documentSessionId) || !reader.u32(request.documentId) ||
+        !reader.u32(request.actionId) || !reader.u32(request.slotId) ||
+        !reader.u8(payloadBytes) || payloadBytes > kMaximumUiActionPayloadBytes ||
+        reader.remaining() != payloadBytes)
+    {
+        return false;
+    }
+
+    std::span<const std::uint8_t> payload;
+    if (!reader.raw(payloadBytes, payload))
+        return false;
+    if (containsNull(payload))
+        return false;
+    request.payload.assign(reinterpret_cast<const char*>(payload.data()), payload.size());
+    return request.documentSessionId != 0 && request.documentId != 0 &&
+           request.actionId != 0;
+}
+
+std::vector<std::uint8_t> encodeVehicleState(const VehicleState& state)
+{
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(VehicleFlag::Engine) |
+        static_cast<std::uint16_t>(VehicleFlag::Locked) |
+        static_cast<std::uint16_t>(VehicleFlag::Lights);
+    if (state.vehicleId == 0 || state.speedKph > kMaximumVehicleSpeedKph ||
+        state.healthPercent > 100 || state.fuelPercent > 100 ||
+        (state.flags & ~allowedFlags) != 0)
+    {
+        throw std::invalid_argument("OpenMP+ vehicle state is invalid.");
+    }
+
+    Writer writer;
+    writer.u32(state.vehicleId);
+    writer.u16(state.lifetimeMilliseconds);
+    writer.u16(state.speedKph);
+    writer.u8(state.healthPercent);
+    writer.u8(state.fuelPercent);
+    writer.u16(state.flags);
+    return writer.take();
+}
+
+bool decodeVehicleState(std::span<const std::uint8_t> bytes, VehicleState& state)
+{
+    Reader reader(bytes);
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(VehicleFlag::Engine) |
+        static_cast<std::uint16_t>(VehicleFlag::Locked) |
+        static_cast<std::uint16_t>(VehicleFlag::Lights);
+    if (!reader.u32(state.vehicleId) || !reader.u16(state.lifetimeMilliseconds) ||
+        !reader.u16(state.speedKph) || !reader.u8(state.healthPercent) ||
+        !reader.u8(state.fuelPercent) || !reader.u16(state.flags) ||
+        reader.remaining() != 0 || state.vehicleId == 0 ||
+        state.speedKph > kMaximumVehicleSpeedKph || state.healthPercent > 100 ||
+        state.fuelPercent > 100 || (state.flags & ~allowedFlags) != 0)
+    {
+        return false;
+    }
+
+    if (state.lifetimeMilliseconds == 0)
+        state.lifetimeMilliseconds = kDefaultVehicleStateLifetimeMilliseconds;
+    state.lifetimeMilliseconds =
+        std::min(state.lifetimeMilliseconds, kMaximumVehicleStateLifetimeMilliseconds);
+    return true;
+}
+
+std::vector<std::uint8_t> encodeVehicleClear(std::uint32_t vehicleId)
+{
+    Writer writer;
+    writer.u32(vehicleId);
+    return writer.take();
+}
+
+bool decodeVehicleClear(std::span<const std::uint8_t> bytes, std::uint32_t& vehicleId)
+{
+    Reader reader(bytes);
+    return reader.u32(vehicleId) && reader.remaining() == 0;
 }
 
 const char* toString(DecodeError error)

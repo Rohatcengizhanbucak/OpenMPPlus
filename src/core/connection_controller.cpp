@@ -129,7 +129,9 @@ bool ConnectionController::sendApplication(protocol::MessageType message,
 {
     if (state_ != State::Ready || sessionId_ == 0 ||
         (message != protocol::MessageType::TargetMode &&
-         message != protocol::MessageType::TargetSelect))
+         message != protocol::MessageType::TargetSelect &&
+         message != protocol::MessageType::UiDocumentClose &&
+         message != protocol::MessageType::UiDocumentAction))
     {
         return false;
     }
@@ -143,9 +145,11 @@ bool ConnectionController::sendApplication(protocol::MessageType message,
                                        .sessionId = sessionId_,
                                        .sequence = sequence,
                                        .requestId = nextRequestId_++};
-    const RateLimiter::Policy policy = message == protocol::MessageType::TargetMode
-                                           ? RateLimiter::Policy{8, std::chrono::seconds(1)}
-                                           : RateLimiter::Policy{4, std::chrono::seconds(1)};
+    RateLimiter::Policy policy{4, std::chrono::seconds(1)};
+    if (message == protocol::MessageType::TargetMode)
+        policy = {8, std::chrono::seconds(1)};
+    else if (message == protocol::MessageType::UiDocumentAction)
+        policy = {8, std::chrono::seconds(1)};
     return sendFrame(header, payload, policy, now);
 }
 
@@ -234,11 +238,28 @@ void ConnectionController::handleFrame(std::span<const std::uint8_t> bytes, Cloc
         return;
     }
 
-    if ((frame.header.messageType == protocol::MessageType::TargetContext ||
-         frame.header.messageType == protocol::MessageType::TargetClear) &&
-        state_ == State::Ready && frame.header.sessionId == sessionId_ &&
+    const bool targetMessage =
+        frame.header.messageType == protocol::MessageType::TargetContext ||
+        frame.header.messageType == protocol::MessageType::TargetClear;
+    const bool uiMessage =
+        frame.header.messageType == protocol::MessageType::UiDocumentOpen ||
+        frame.header.messageType == protocol::MessageType::UiDocumentClose;
+    const bool vehicleMessage =
+        frame.header.messageType == protocol::MessageType::VehicleState ||
+        frame.header.messageType == protocol::MessageType::VehicleClear;
+    const bool capabilityAccepted =
+        (targetMessage &&
+         (acceptedCapabilities_ & static_cast<std::uint64_t>(protocol::Capability::Target)) != 0) ||
+        (uiMessage &&
+         (acceptedCapabilities_ &
+          static_cast<std::uint64_t>(protocol::Capability::UserInterface)) != 0) ||
+        (vehicleMessage &&
+         (acceptedCapabilities_ &
+          static_cast<std::uint64_t>(protocol::Capability::Vehicle)) != 0);
+    if ((targetMessage || uiMessage || vehicleMessage) && state_ == State::Ready &&
+        frame.header.sessionId == sessionId_ &&
         frame.header.sequence > lastServerSequence_ && applicationHandler_ &&
-        (acceptedCapabilities_ & static_cast<std::uint64_t>(protocol::Capability::Target)) != 0)
+        capabilityAccepted)
     {
         lastServerSequence_ = frame.header.sequence;
         lastReceive_ = now;

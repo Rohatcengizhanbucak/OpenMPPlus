@@ -32,7 +32,9 @@ void TargetController::applyClear(std::uint64_t contextId, Clock::time_point now
 {
     if (!context_ || (contextId != 0 && context_->contextId != contextId))
         return;
-    closeMenu(true, now);
+    // TARGET_SELECT is itself the terminal server event. Sending TARGET_MODE(false)
+    // afterwards races the server-owned registry entry that selection consumes.
+    closeMenu(true, now, false);
 }
 
 void TargetController::tick(const InputState& inputState, Clock::time_point now)
@@ -87,7 +89,9 @@ bool TargetController::select(std::uint32_t optionId, Clock::time_point now)
     if (!selectionSender_(selection, now))
         return false;
 
-    closeMenu(true, now);
+    // TARGET_SELECT consumes the server registry entry, so a trailing
+    // TARGET_MODE(false) would always be stale.
+    closeMenu(true, now, false);
     return true;
 }
 
@@ -140,9 +144,9 @@ void TargetController::openMenu(Clock::time_point now)
     menuOpen_ = true;
 }
 
-void TargetController::closeMenu(bool clearContext, Clock::time_point now)
+void TargetController::closeMenu(bool clearContext, Clock::time_point now, bool notifyServer)
 {
-    if (menuOpen_ && context_ && modeSender_)
+    if (notifyServer && menuOpen_ && context_ && modeSender_)
     {
         const protocol::TargetMode mode{
             .contextId = context_->contextId, .targetId = context_->targetId, .opened = false};

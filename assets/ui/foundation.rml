@@ -10,6 +10,27 @@
                 <div class="detail">{{runtime_status}}</div>
             </div>
 
+            <div id="vehicle-hud" data-class-hidden="!vehicle_active">
+                <div class="vehicle-identity">VEH {{vehicle_id}}</div>
+                <div class="vehicle-speed">
+                    <span class="vehicle-speed-value">{{vehicle_speed}}</span>
+                    <span class="vehicle-speed-unit">KM/H</span>
+                </div>
+                <div class="vehicle-meter">
+                    <span class="vehicle-meter-label">HP</span>
+                    <span class="vehicle-meter-value">{{vehicle_health}}%</span>
+                </div>
+                <div class="vehicle-meter">
+                    <span class="vehicle-meter-label">FUEL</span>
+                    <span class="vehicle-meter-value">{{vehicle_fuel}}%</span>
+                </div>
+                <div class="vehicle-flags">
+                    <span class="vehicle-flag" data-class-on="vehicle_engine">ENG</span>
+                    <span class="vehicle-flag" data-class-on="vehicle_locked">LOCK</span>
+                    <span class="vehicle-flag" data-class-on="vehicle_lights">LIGHT</span>
+                </div>
+            </div>
+
             <div id="target-prompt"
                  data-if="target_active &amp;&amp; target_prompt_visible &amp;&amp; !target_menu_open">
                 <div class="target-title">{{target_title}}</div>
@@ -30,6 +51,32 @@
                 </div>
                 <div class="target-footer">{{target_close_hint}}</div>
             </div>
+
+            <div id="server-document" data-if="document_active"
+                 data-class-readonly="!document_interactive">
+                <div class="document-header">
+                    <div class="document-kicker">SERVER AUTHORITY</div>
+                    <div class="document-title">{{document_title}}</div>
+                </div>
+                <div class="document-slots">
+                    <div class="document-slot"
+                         data-for="slot : document_slots"
+                         data-class-disabled="!slot.enabled">
+                        <span class="document-slot-label">{{slot.label}}</span>
+                        <span class="document-slot-value">{{slot.value}}</span>
+                    </div>
+                </div>
+                <div class="document-actions">
+                    <button class="document-action"
+                            data-for="action : document_actions"
+                            data-class-disabled="!action.enabled || !document_interactive"
+                            data-event-click="document_action(action.id)">
+                        {{action.label}}
+                    </button>
+                </div>
+                <div class="document-footer">ESC / RMB</div>
+            </div>
+
         </div>
     </body>
 </rml>

@@ -64,7 +64,8 @@ std::vector<std::uint8_t> welcomeFor(const omp_plus::protocol::Frame& hello,
 
     const ServerWelcome welcome{.serverVersion = kVersion,
                                 .acceptedCapabilities = static_cast<std::uint64_t>(
-                                    Capability::Target | Capability::Diagnostics),
+                                    Capability::Target | Capability::UserInterface |
+                                    Capability::Vehicle | Capability::Diagnostics),
                                 .heartbeatMilliseconds = heartbeatMilliseconds};
     const FrameHeader header{.protocolVersion = kProtocolVersion,
                              .messageType = MessageType::Welcome,
@@ -196,4 +197,54 @@ void runConnectionControllerTests()
     OMP_REQUIRE(sentMode.header.messageType == MessageType::TargetMode);
     OMP_REQUIRE(sentMode.header.sessionId == 500);
     OMP_REQUIRE(sentMode.header.sequence == 1);
+
+    const UiDocumentOpen document{
+        .documentSessionId = 900,
+        .documentId = 901,
+        .lifetimeMilliseconds = 30000,
+        .title = "Storage",
+        .slots = {{.id = 1, .enabled = true, .label = "Bag", .value = "Water"}},
+        .actions = {{.id = 2, .slotId = 1, .flags = 0, .enabled = true, .label = "Take"}}};
+    const FrameHeader documentHeader{.protocolVersion = kProtocolVersion,
+                                     .messageType = MessageType::UiDocumentOpen,
+                                     .flags = 0,
+                                     .sessionId = 500,
+                                     .sequence = 2,
+                                     .requestId = 0};
+    applicationTransport.incoming.push_back(
+        encodeFrame(documentHeader, encodeUiDocumentOpen(document)));
+    applicationController.tick(start + 5ms);
+    OMP_REQUIRE(applicationFrames.size() == 2);
+    OMP_REQUIRE(applicationFrames.back().header.messageType ==
+                MessageType::UiDocumentOpen);
+
+    const UiDocumentActionRequest action{.documentSessionId = 900,
+                                         .documentId = 901,
+                                         .actionId = 2,
+                                         .slotId = 1,
+                                         .payload = {}};
+    OMP_REQUIRE(applicationController.sendApplication(
+        MessageType::UiDocumentAction, encodeUiDocumentAction(action), start + 6ms));
+    const Frame sentAction = decodeSent(applicationTransport, 2);
+    OMP_REQUIRE(sentAction.header.messageType == MessageType::UiDocumentAction);
+    OMP_REQUIRE(sentAction.header.sessionId == 500);
+    OMP_REQUIRE(sentAction.header.sequence == 2);
+
+    const VehicleState vehicle{.vehicleId = 411,
+                               .lifetimeMilliseconds = 2000,
+                               .speedKph = 120,
+                               .healthPercent = 90,
+                               .fuelPercent = 45,
+                               .flags = static_cast<std::uint16_t>(VehicleFlag::Engine)};
+    const FrameHeader vehicleHeader{.protocolVersion = kProtocolVersion,
+                                    .messageType = MessageType::VehicleState,
+                                    .flags = 0,
+                                    .sessionId = 500,
+                                    .sequence = 3,
+                                    .requestId = 0};
+    applicationTransport.incoming.push_back(
+        encodeFrame(vehicleHeader, encodeVehicleState(vehicle)));
+    applicationController.tick(start + 7ms);
+    OMP_REQUIRE(applicationFrames.size() == 3);
+    OMP_REQUIRE(applicationFrames.back().header.messageType == MessageType::VehicleState);
 }

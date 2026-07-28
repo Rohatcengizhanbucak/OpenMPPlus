@@ -26,7 +26,12 @@ enum class MessageType : std::uint16_t
     TargetContext = 10,
     TargetClear = 11,
     TargetMode = 12,
-    TargetSelect = 13
+    TargetSelect = 13,
+    UiDocumentOpen = 20,
+    UiDocumentClose = 21,
+    UiDocumentAction = 22,
+    VehicleState = 30,
+    VehicleClear = 31
 };
 
 enum class Capability : std::uint64_t
@@ -158,6 +163,114 @@ struct TargetSelection
     std::uint32_t optionId{};
 };
 
+enum class UiActionFlag : std::uint16_t
+{
+    None = 0,
+    CloseOnSuccess = 1U << 0,
+    AllowPayload = 1U << 1
+};
+
+constexpr UiActionFlag operator|(UiActionFlag left, UiActionFlag right)
+{
+    return static_cast<UiActionFlag>(static_cast<std::uint16_t>(left) |
+                                     static_cast<std::uint16_t>(right));
+}
+
+constexpr bool hasFlag(std::uint16_t flags, UiActionFlag flag)
+{
+    return (flags & static_cast<std::uint16_t>(flag)) != 0;
+}
+
+inline constexpr std::size_t kMaximumUiDocumentTitleBytes = 64;
+inline constexpr std::size_t kMaximumUiSlotLabelBytes = 40;
+inline constexpr std::size_t kMaximumUiSlotValueBytes = 64;
+inline constexpr std::size_t kMaximumUiActionLabelBytes = 40;
+inline constexpr std::size_t kMaximumUiActionPayloadBytes = 64;
+inline constexpr std::size_t kMaximumUiDocumentSlots = 16;
+inline constexpr std::size_t kMaximumUiDocumentActions = 8;
+inline constexpr std::uint32_t kDefaultUiDocumentLifetimeMilliseconds = 30000;
+inline constexpr std::uint32_t kMaximumUiDocumentLifetimeMilliseconds = 300000;
+
+struct UiDocumentSlot
+{
+    std::uint32_t id{};
+    bool enabled{true};
+    std::string label;
+    std::string value;
+
+    friend bool operator==(const UiDocumentSlot&, const UiDocumentSlot&) = default;
+};
+
+struct UiDocumentAction
+{
+    std::uint32_t id{};
+    std::uint32_t slotId{};
+    std::uint16_t flags{};
+    bool enabled{true};
+    std::string label;
+
+    friend bool operator==(const UiDocumentAction&, const UiDocumentAction&) = default;
+};
+
+struct UiDocumentOpen
+{
+    std::uint64_t documentSessionId{};
+    std::uint32_t documentId{};
+    std::uint32_t lifetimeMilliseconds{kDefaultUiDocumentLifetimeMilliseconds};
+    std::string title;
+    std::vector<UiDocumentSlot> slots;
+    std::vector<UiDocumentAction> actions;
+
+    friend bool operator==(const UiDocumentOpen&, const UiDocumentOpen&) = default;
+};
+
+struct UiDocumentActionRequest
+{
+    std::uint64_t documentSessionId{};
+    std::uint32_t documentId{};
+    std::uint32_t actionId{};
+    std::uint32_t slotId{};
+    std::string payload;
+
+    friend bool operator==(const UiDocumentActionRequest&,
+                           const UiDocumentActionRequest&) = default;
+};
+
+enum class VehicleFlag : std::uint16_t
+{
+    None = 0,
+    Engine = 1U << 0,
+    Locked = 1U << 1,
+    Lights = 1U << 2
+};
+
+constexpr VehicleFlag operator|(VehicleFlag left, VehicleFlag right)
+{
+    return static_cast<VehicleFlag>(static_cast<std::uint16_t>(left) |
+                                    static_cast<std::uint16_t>(right));
+}
+
+constexpr bool hasFlag(std::uint16_t flags, VehicleFlag flag)
+{
+    return (flags & static_cast<std::uint16_t>(flag)) != 0;
+}
+
+inline constexpr std::uint16_t kDefaultVehicleStateLifetimeMilliseconds = 1500;
+inline constexpr std::uint16_t kMaximumVehicleStateLifetimeMilliseconds = 30000;
+inline constexpr std::uint16_t kMaximumVehicleSpeedKph = 1000;
+
+struct VehicleState
+{
+    std::uint32_t vehicleId{};
+    std::uint16_t lifetimeMilliseconds{kDefaultVehicleStateLifetimeMilliseconds};
+    std::uint16_t speedKph{};
+    std::uint8_t healthPercent{};
+    std::uint8_t fuelPercent{};
+    std::uint16_t flags{};
+
+    friend bool operator==(const VehicleState&, const VehicleState&) = default;
+};
+
 [[nodiscard]] std::vector<std::uint8_t> encodeFrame(const FrameHeader& header,
                                                     std::span<const std::uint8_t> payload);
 
@@ -178,6 +291,23 @@ struct TargetSelection
 [[nodiscard]] std::vector<std::uint8_t> encodeTargetSelection(const TargetSelection& selection);
 [[nodiscard]] bool decodeTargetSelection(std::span<const std::uint8_t> bytes,
                                          TargetSelection& selection);
+[[nodiscard]] std::vector<std::uint8_t> encodeUiDocumentOpen(const UiDocumentOpen& document);
+[[nodiscard]] bool decodeUiDocumentOpen(std::span<const std::uint8_t> bytes,
+                                        UiDocumentOpen& document);
+[[nodiscard]] std::vector<std::uint8_t>
+encodeUiDocumentClose(std::uint64_t documentSessionId);
+[[nodiscard]] bool decodeUiDocumentClose(std::span<const std::uint8_t> bytes,
+                                         std::uint64_t& documentSessionId);
+[[nodiscard]] std::vector<std::uint8_t>
+encodeUiDocumentAction(const UiDocumentActionRequest& request);
+[[nodiscard]] bool decodeUiDocumentAction(std::span<const std::uint8_t> bytes,
+                                          UiDocumentActionRequest& request);
+[[nodiscard]] std::vector<std::uint8_t> encodeVehicleState(const VehicleState& state);
+[[nodiscard]] bool decodeVehicleState(std::span<const std::uint8_t> bytes,
+                                      VehicleState& state);
+[[nodiscard]] std::vector<std::uint8_t> encodeVehicleClear(std::uint32_t vehicleId);
+[[nodiscard]] bool decodeVehicleClear(std::span<const std::uint8_t> bytes,
+                                      std::uint32_t& vehicleId);
 
 [[nodiscard]] const char* toString(DecodeError error);
 } // namespace omp_plus::protocol

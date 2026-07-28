@@ -5,6 +5,7 @@
 #include "openmp_plus/target_ui_model.hpp"
 #include "rmlui_d3d9_renderer.hpp"
 #include "rmlui_interfaces.hpp"
+#include "samp_cursor_bridge.hpp"
 
 #include <Windows.h>
 
@@ -64,7 +65,7 @@ class RmlUiRuntime final : public Module
     void synchronizeDataModel();
     void handleTargetSelection(const Rml::VariantList& arguments);
     void processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled);
-    void activateModalInput(HWND window);
+    void activateModalInput(const D3D9RenderBackend::FrameContext& frame);
     void releaseModalInput() noexcept;
 
     D3D9RenderBackend& renderBackend_;
@@ -72,6 +73,7 @@ class RmlUiRuntime final : public Module
     RmlUiD3D9Renderer renderer_;
     RmlUiSystemInterface systemInterface_;
     RmlUiFileInterface fileInterface_;
+    SampCursorBridge sampCursorBridge_;
     mutable std::mutex mutex_;
     Rml::Context* context_{};
     Rml::ElementDocument* foundationDocument_{};
@@ -96,6 +98,8 @@ class RmlUiRuntime final : public Module
     int mouseY_{};
     int cursorShowAdjustments_{};
     HWND modalWindow_{};
+    IDirect3DDevice9* modalDevice_{};
+    bool d3dCursorOwned_{};
     RECT savedCursorClip_{};
     bool savedCursorClipValid_{};
 };

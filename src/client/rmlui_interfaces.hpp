@@ -21,10 +21,12 @@ class RmlUiSystemInterface final : public Rml::SystemInterface
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override;
     void SetMouseCursor(const Rml::String& cursorName) override;
     void setWindow(HWND window);
+    void setNativeCursorUpdatesEnabled(bool enabled) noexcept;
 
   private:
     const std::chrono::steady_clock::time_point startedAt_{std::chrono::steady_clock::now()};
     HWND window_{};
+    bool nativeCursorUpdatesEnabled_{};
 };
 
 class RmlUiFileInterface final : public Rml::FileInterface

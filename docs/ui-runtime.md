@@ -121,12 +121,23 @@ hâlâ runtime hook'unu gösteriyorsa geri yüklenir. Bu iki katman tıklamanın
 döndürmesini, WASD'nin karakteri hareket ettirmesini ve ESC'nin aynı anda GTA
 pause menüsünü açmasını engeller.
 
-Modal kapanışında activation sırasında yapılan `ShowCursor(TRUE)` çağrıları geri
-alındıktan sonra foreground GTA penceresinde display counter negatif olana kadar
-cursor kesin olarak gizlenir. Önceki clip rectangle geri yüklenir, OS cursor client
-merkezine taşınır ve null cursor uygulanır. Bu kapanış; seçim, ESC, sağ tık,
-timeout, disconnect ve runtime stop yollarının tamamında ortaktır. Oyun focus
-sahibi değilse masaüstü cursor konumuna dokunulmaz.
+SA-MP 0.3.DL-R1 giriş noktası (`0x0FDB60`), `CGame` referansı ve
+`SetCursorMode` prologue imzası doğrulanırsa modal cursor sahipliği SA-MP'ye
+verilir. Yalnız mevcut cursor mode 0 iken mode 2 alınır. Kapanışta mod hâlâ 2 ve
+aynı `samp.dll` / `CGame` örneği etkinse mode 0'a immediate dönüş yapılır. Böylece
+Direct3D cursor görünürlüğü, kamera kilidi ve input yeniden etkinleştirme gecikmesi
+SA-MP chat/dialog koduyla aynı yaşam döngüsünü kullanır.
+
+RmlUi `SetMouseCursor` istekleri yalnız fallback modal açıkken native cursor'a
+uygulanır. Bu kapı `cursor: pointer`, unavailable ve diğer hover stillerinin
+SA-MP Direct3D cursor'unu ezmesini engeller. Modal kapanışını izleyen context
+update'ındaki hover reset'i de Win32 cursor'u yeniden görünür yapamaz.
+
+Profil veya runtime pointer doğrulanamazsa sabit offset çağrısı yapılmaz.
+Fallback, Direct3D cursor sahipliğini önceki görünürlük değerine göre izler;
+Win32 display counter, clip rectangle ve oyun merkezi geri yükleme korumalarını
+uygular. Her iki kapanış da seçim, ESC, sağ tık, timeout, disconnect ve runtime
+stop yollarının tamamında ortaktır.
 
 ## Görünürlük kapısı
 
@@ -201,3 +212,10 @@ front-end geçişi yapılmadan kapanış kaydı
 foreground iken OS cursor sayacının görünmez aralığa indirildiğini ve cursor'un
 oyun merkezine geri alındığını doğruladı. Core ve client-load smoke testlerinin
 ikisi de geçti.
+
+0.4.9 Release/Win32 paketi VirtualStore kurulumuna taşındı ve kaynak/canlı ASI
+SHA-256 değeri eşleşti. Gerçek DL-R1 oturumunda target modalı SA-MP cursor mode
+2 ile açıldı; option hover ve tıklama boyunca aynı cursor sahipliği korundu.
+Server seçimi kabul etti, kapanış kaydı
+`currentMode=2 finalMode=0 released=1` verdi ve izleyen gameplay karesinde native
+cursor görünmedi. Core ve client-load smoke testlerinin ikisi de geçti.

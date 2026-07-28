@@ -67,7 +67,7 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.7-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+`0.4.9-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
 gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
 yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
 snapshot'ını kullanan RmlUi data model binding'i. Modal seçenek event'leri
@@ -75,9 +75,11 @@ sınırlı render-to-worker kuyruğunda yeniden doğrulanarak server'a gönderil
 Modal açıkken GTA pad/keyboard/mouse state'i frame sonunda nötrlenir ve oyunun
 cursor merkezleme çağrısı engellenir; böylece tıklama kamerayı veya karakteri
 hareket ettirmez. ESC yalnızca modalı kapatır, hareket tuşları modalı kapatmaz.
-Modal kapanırken cursor görünürlük sayacı kesin olarak gizli duruma çekilir ve
-cursor oyun penceresinin merkezine alınır; chat aç/kapat ile fareyi kurtarma
-gereksinimi kalmaz.
+SA-MP 0.3.DL-R1 imzası doğrulandığında modal cursor, SA-MP
+`CGame::SetCursorMode` yaşam döngüsüyle açılıp kapatılır. Böylece Direct3D cursor,
+kamera kilidi ve oyun input'u SA-MP'nin kendi chat/dialog mekanizmasıyla aynı
+yoldan geri bırakılır. Desteklenmeyen profiller güvenli Win32/D3D fallback'ini
+kullanır.
 
 Sıradaki iş, DPI ve safe-zone ölçeklemesidir.
 

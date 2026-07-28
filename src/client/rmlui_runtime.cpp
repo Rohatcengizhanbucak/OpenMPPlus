@@ -380,7 +380,7 @@ void RmlUiRuntime::processModalInput(const D3D9RenderBackend::FrameContext& fram
     }
 
     if (!modalInputActive_)
-        activateModalInput(frame.window);
+        activateModalInput(frame);
 
     POINT cursor{};
     if (GetCursorPos(&cursor) && ScreenToClient(frame.window, &cursor))
@@ -431,27 +431,38 @@ void RmlUiRuntime::processModalInput(const D3D9RenderBackend::FrameContext& fram
     leftMouseDown_ = leftMouseDown;
 }
 
-void RmlUiRuntime::activateModalInput(HWND window)
+void RmlUiRuntime::activateModalInput(const D3D9RenderBackend::FrameContext& frame)
 {
     modalInputActive_ = true;
-    modalWindow_ = window;
+    modalWindow_ = frame.window;
+    modalDevice_ = &frame.device;
     leftMouseDown_ = asyncKeyDown(VK_LBUTTON);
     mouseX_ = 0;
     mouseY_ = 0;
-    savedCursorClipValid_ = GetClipCursor(&savedCursorClip_) != FALSE;
-    static_cast<void>(ClipCursor(nullptr));
     cursorShowAdjustments_ = 0;
-    while (cursorShowAdjustments_ < kMaxCursorShowAdjustments)
+    d3dCursorOwned_ = false;
+
+    const bool sampCursorOwned = sampCursorBridge_.acquire();
+    systemInterface_.setNativeCursorUpdatesEnabled(!sampCursorOwned);
+    if (!sampCursorOwned)
     {
-        const int displayCount = ShowCursor(TRUE);
-        ++cursorShowAdjustments_;
-        if (displayCount >= 0)
-            break;
+        savedCursorClipValid_ = GetClipCursor(&savedCursorClip_) != FALSE;
+        static_cast<void>(ClipCursor(nullptr));
+        while (cursorShowAdjustments_ < kMaxCursorShowAdjustments)
+        {
+            const int displayCount = ShowCursor(TRUE);
+            ++cursorShowAdjustments_;
+            if (displayCount >= 0)
+                break;
+        }
+        d3dCursorOwned_ = frame.device.ShowCursor(TRUE) == FALSE;
+        static_cast<void>(SetCursor(LoadCursorA(nullptr, IDC_ARROW)));
     }
 
-    systemInterface_.setWindow(window);
-    static_cast<void>(SetCursor(LoadCursorA(nullptr, IDC_ARROW)));
-    ClientLog::instance().write("RmlUi modal mouse input activated.");
+    systemInterface_.setWindow(frame.window);
+    ClientLog::instance().write(sampCursorBridge_.ownsCursor()
+                                    ? "RmlUi modal mouse input activated with SA-MP cursor mode."
+                                    : "RmlUi modal mouse input activated with fallback cursor mode.");
 }
 
 void RmlUiRuntime::releaseModalInput() noexcept
@@ -459,9 +470,20 @@ void RmlUiRuntime::releaseModalInput() noexcept
     if (!modalInputActive_)
         return;
 
+    // The context is updated again after this function returns. Keep native cursor
+    // changes disabled so its hover reset cannot resurrect a Win32 cursor.
+    systemInterface_.setNativeCursorUpdatesEnabled(false);
     if (context_ && leftMouseDown_)
         static_cast<void>(context_->ProcessMouseButtonUp(0, keyModifiers()));
     leftMouseDown_ = false;
+
+    const bool usedSampCursor = sampCursorBridge_.ownsCursor();
+    if (usedSampCursor)
+        sampCursorBridge_.release();
+    else if (d3dCursorOwned_ && modalDevice_)
+        static_cast<void>(modalDevice_->ShowCursor(FALSE));
+    d3dCursorOwned_ = false;
+    modalDevice_ = nullptr;
 
     int cursorDisplayCount = 0;
     bool cursorDisplayCountKnown = false;
@@ -479,7 +501,7 @@ void RmlUiRuntime::releaseModalInput() noexcept
     bool cursorRecentered = false;
     const bool gameForeground =
         modalWindow_ && IsWindow(modalWindow_) && GetForegroundWindow() == modalWindow_;
-    if (gameForeground)
+    if (!usedSampCursor && gameForeground)
     {
         if (!cursorDisplayCountKnown)
         {
@@ -506,7 +528,8 @@ void RmlUiRuntime::releaseModalInput() noexcept
     modalWindow_ = nullptr;
     modalInputActive_ = false;
     std::ostringstream message;
-    message << "RmlUi modal mouse input released: foreground=" << gameForeground
+    message << "RmlUi modal mouse input released: samp=" << usedSampCursor
+            << " foreground=" << gameForeground
             << " displayCount="
             << (cursorDisplayCountKnown ? cursorDisplayCount : 0)
             << " recentered=" << cursorRecentered << '.';

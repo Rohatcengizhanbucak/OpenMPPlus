@@ -84,7 +84,7 @@ bool RmlUiSystemInterface::LogMessage(Rml::Log::Type type, const Rml::String& me
 
 void RmlUiSystemInterface::SetMouseCursor(const Rml::String& cursorName)
 {
-    if (!window_)
+    if (!window_ || !nativeCursorUpdatesEnabled_)
         return;
 
     const char* cursor = IDC_ARROW;
@@ -107,6 +107,11 @@ void RmlUiSystemInterface::SetMouseCursor(const Rml::String& cursorName)
 void RmlUiSystemInterface::setWindow(HWND window)
 {
     window_ = window;
+}
+
+void RmlUiSystemInterface::setNativeCursorUpdatesEnabled(bool enabled) noexcept
+{
+    nativeCursorUpdatesEnabled_ = enabled;
 }
 
 RmlUiFileInterface::RmlUiFileInterface(AssetStore store) : store_(std::move(store)) {}

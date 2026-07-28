@@ -117,11 +117,27 @@ state'i pause menüsüne ulaşmaz. WASD/hareket tuşları artık modal context'i
 
 0.4.7 düzeltmesi: Modal kapanışında yalnız runtime'ın yaptığı `ShowCursor`
 artışlarını geri almak yeterli değildi; oyun veya başka bir mod sayaç değerini
-modal ömründe değiştirdiğinde OS cursor'u görünür kalabiliyordu. Kapanış artık
-foreground GTA penceresinde cursor sayacını kesin olarak gizli değere indirir,
-cursor'u client merkezine taşır, null cursor uygular ve önceki clip alanını geri
-yükler. Böylece target seçimi, ESC, sağ tık veya timeout sonrasında fareyi
-kurtarmak için `T` ile chat açıp kapatmak gerekmez.
+modal ömründe değiştirdiğinde Win32 cursor'u görünür kalabiliyordu. Kapanışa
+foreground GTA penceresinde cursor sayacını gizli değere indirme, cursor'u client
+merkezine taşıma, null cursor uygulama ve önceki clip alanını geri yükleme
+eklendi. Bu sürüm Win32 sahipliğini temizledi, ancak sonraki canlı test SA-MP'nin
+ayrı Direct3D cursor modunun açık kalabildiğini ortaya çıkardı.
+
+0.4.8 düzeltmesi: Canlı test 0.4.7'nin Win32 cursor sayacını kapatmasına rağmen
+SA-MP'nin Direct3D cursor modunun açık kalabildiğini gösterdi. DL-R1 için giriş
+noktası, `CGame` referansı ve `SetCursorMode` prologue imzası doğrulanan bir
+cursor bridge eklendi. Target modalı yalnız SA-MP cursor modu boşta olduğunda
+mode 2 sahipliği alır; kapanışta sahiplik hâlâ kendisindeyse mode 0'a immediate
+olarak döner. Profil, imza, `CGame` veya mevcut cursor modu doğrulanamazsa sabit
+offset çağrısı yapılmaz ve Win32/D3D fallback kullanılır.
+
+0.4.9 düzeltmesi: RmlUi'nin `cursor: pointer` hover stili Win32
+`SetCursor(IDC_HAND)` çağrısıyla SA-MP'nin Direct3D cursor'unu görsel olarak
+ezebiliyordu. SA-MP cursor bridge modal sahipliğini aldığı sürece RmlUi sistem
+arayüzünün native cursor güncellemeleri durdurulur; hover ve disabled durumları
+artık aynı SA-MP cursor'unu korur. Modal kapanışından sonra gerçekleşen hover
+reset'i de native cursor'a ulaşamaz. RmlUi cursor güncellemelerine yalnız fallback
+modal gerçekten açıkken izin verilir.
 
 ## 0.5 — Server-authoritative UI
 

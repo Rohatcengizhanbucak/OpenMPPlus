@@ -37,4 +37,28 @@ void runTargetUiModelTests()
     TargetController::Snapshot unavailable = snapshot;
     unavailable.options[1].enabled = false;
     OMP_REQUIRE(makeTargetUiModel(unavailable).primaryAction.empty());
+
+    TargetController::Snapshot menu = snapshot;
+    menu.menuOpen = true;
+    const TargetUiSelection valid{
+        .contextId = menu.contextId, .targetId = menu.targetId, .optionId = 2};
+    OMP_REQUIRE(isTargetUiSelectionAllowed(menu, valid));
+
+    TargetUiSelection invalid = valid;
+    invalid.contextId++;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, invalid));
+    invalid = valid;
+    invalid.targetId++;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, invalid));
+    invalid = valid;
+    invalid.optionId = 1;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, invalid));
+    invalid.optionId = 999;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, invalid));
+
+    menu.menuOpen = false;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, valid));
+    menu.menuOpen = true;
+    menu.active = false;
+    OMP_REQUIRE(!isTargetUiSelectionAllowed(menu, valid));
 }

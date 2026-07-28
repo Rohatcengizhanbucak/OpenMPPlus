@@ -32,6 +32,7 @@ bool TransportModule::start()
         std::lock_guard lock(targetSnapshotMutex_);
         targetSnapshot_ = {};
     }
+    clearTargetSelections();
     try
     {
         worker_ = std::jthread([this](std::stop_token stopToken) { run(stopToken); });
@@ -56,6 +57,7 @@ void TransportModule::requestStop() noexcept
 {
     ready_.store(false);
     active_.store(false);
+    clearTargetSelections();
     if (worker_.joinable())
         worker_.request_stop();
 }
@@ -69,6 +71,23 @@ TargetController::Snapshot TransportModule::targetSnapshot() const
 {
     std::lock_guard lock(targetSnapshotMutex_);
     return targetSnapshot_;
+}
+
+bool TransportModule::queueTargetSelection(TargetUiSelection selection)
+{
+    if (!active_.load() || !ready_.load() || selection.contextId == 0 ||
+        selection.targetId == 0 || selection.optionId == 0)
+    {
+        return false;
+    }
+
+    std::lock_guard lock(targetSelectionMutex_);
+    if (!active_.load() || !ready_.load() ||
+        targetSelections_.size() >= kMaxQueuedTargetSelections)
+        return false;
+
+    targetSelections_.push_back(selection);
+    return true;
 }
 
 void TransportModule::run(std::stop_token stopToken)
@@ -109,19 +128,23 @@ void TransportModule::run(std::stop_token stopToken)
             if (currentState != ConnectionController::State::Ready)
             {
                 target_.clear();
+                clearTargetSelections();
                 publishTargetSnapshot();
             }
             previousState = currentState;
         }
         if (currentState == ConnectionController::State::Ready)
         {
-            target_.tick(readTargetInput());
-            publishTargetSnapshot();
+            const TargetController::Clock::time_point now = TargetController::Clock::now();
+            drainTargetSelections(now);
+            target_.tick(readTargetInput(), now);
+            publishTargetSnapshot(now);
         }
         std::this_thread::sleep_for(50ms);
     }
 
     target_.clear();
+    clearTargetSelections();
     publishTargetSnapshot();
     ready_.store(false);
     controller_.stop();
@@ -177,6 +200,42 @@ void TransportModule::publishTargetSnapshot(TargetController::Clock::time_point 
     std::lock_guard lock(targetSnapshotMutex_);
     if (targetSnapshot_ != snapshot)
         targetSnapshot_ = std::move(snapshot);
+}
+
+void TransportModule::drainTargetSelections(TargetController::Clock::time_point now)
+{
+    std::deque<TargetUiSelection> pending;
+    {
+        std::lock_guard lock(targetSelectionMutex_);
+        pending.swap(targetSelections_);
+    }
+
+    for (const TargetUiSelection& selection : pending)
+    {
+        const TargetController::Snapshot current = target_.snapshot(now);
+        if (!isTargetUiSelectionAllowed(current, selection))
+        {
+            std::ostringstream message;
+            message << "Rejected stale target UI event: context=" << selection.contextId
+                    << " target=" << selection.targetId
+                    << " option=" << selection.optionId << '.';
+            ClientLog::instance().write(message.str());
+            continue;
+        }
+
+        const bool sent = target_.select(selection.optionId, now);
+        std::ostringstream message;
+        message << (sent ? "Accepted" : "Rejected") << " target UI event: context="
+                << selection.contextId << " target=" << selection.targetId
+                << " option=" << selection.optionId << '.';
+        ClientLog::instance().write(message.str());
+    }
+}
+
+void TransportModule::clearTargetSelections()
+{
+    std::lock_guard lock(targetSelectionMutex_);
+    targetSelections_.clear();
 }
 
 TargetController::InputState TransportModule::readTargetInput() const

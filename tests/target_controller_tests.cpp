@@ -100,4 +100,25 @@ void runTargetControllerTests()
     modal.tick({.escape = true}, start + 2007ms);
     OMP_REQUIRE(!modal.snapshot(start + 2008ms).active);
     OMP_REQUIRE(modalInput.activeLeaseCount() == 0);
+
+    std::vector<protocol::TargetSelection> modalSelections;
+    modal.setSelectionSender(
+        [&modalSelections](const protocol::TargetSelection& selection,
+                           TargetController::Clock::time_point)
+        {
+            modalSelections.push_back(selection);
+            return true;
+        });
+    OMP_REQUIRE(modal.applyContext(context(60), start + 3s));
+    modal.tick({}, start + 3s);
+    modal.tick({.alt = true}, start + 3001ms);
+    OMP_REQUIRE(modal.snapshot(start + 3002ms).menuOpen);
+    OMP_REQUIRE(!modal.select(1, start + 3003ms));
+    OMP_REQUIRE(modal.select(2, start + 3004ms));
+    OMP_REQUIRE(modalSelections.size() == 1);
+    OMP_REQUIRE(modalSelections[0].contextId == 60);
+    OMP_REQUIRE(modalSelections[0].targetId == 77);
+    OMP_REQUIRE(modalSelections[0].optionId == 2);
+    OMP_REQUIRE(!modal.snapshot(start + 3005ms).active);
+    OMP_REQUIRE(modalInput.activeLeaseCount() == 0);
 }

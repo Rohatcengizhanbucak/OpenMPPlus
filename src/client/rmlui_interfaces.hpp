@@ -5,6 +5,8 @@
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/SystemInterface.h>
 
+#include <Windows.h>
+
 #include <chrono>
 #include <filesystem>
 
@@ -17,9 +19,12 @@ class RmlUiSystemInterface final : public Rml::SystemInterface
     void JoinPath(Rml::String& translatedPath, const Rml::String& documentPath,
                   const Rml::String& path) override;
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override;
+    void SetMouseCursor(const Rml::String& cursorName) override;
+    void setWindow(HWND window);
 
   private:
     const std::chrono::steady_clock::time_point startedAt_{std::chrono::steady_clock::now()};
+    HWND window_{};
 };
 
 class RmlUiFileInterface final : public Rml::FileInterface

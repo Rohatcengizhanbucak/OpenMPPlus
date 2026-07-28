@@ -40,9 +40,16 @@ dolması, disconnect ve runtime kapanışı lease'i bırakır.
 
 `OMPPLUS_TARGET_FLAG_DIRECT_SELECT` kullanılırsa ALT ilk etkin seçeneği doğrudan
 gönderir; modal lease oluşmaz. Bu yol 0.3 sürümünde render katmanından bağımsız
-uçtan uca test edilebilir. 0.4.4 itibarıyla D3D9/RmlUi görsel prompt ve salt-okunur
+uçtan uca test edilebilir. 0.4.5 itibarıyla D3D9/RmlUi görsel prompt ve tıklanabilir
 menü aynı durum makinesinin thread-safe snapshot'ını `openmp_plus` data model'i
-üzerinden kullanır. UI event callback'leri sonraki Event Bridge adımında bağlanır.
+üzerinden kullanır.
+
+RmlUi `target_select(option.id)` callback'i controller'a doğrudan erişmez. Render
+thread yalnız `contextId + targetId + optionId` komutunu 16 öğeyle sınırlı kuyruğa
+yazar. Transport worker komutu tüketirken modal menünün hâlâ açık olduğunu,
+context/target eşleşmesini ve option'ın etkinliğini güncel snapshot üzerinden
+yeniden doğrular. Bu istemci kontrolünden geçen paket component tarafındaki
+session, süre ve tek-kullanımlık context doğrulamasından da geçmek zorundadır.
 
 ## Pawn yüzeyi
 
@@ -66,7 +73,8 @@ Sınırlar:
 - Context ömrü en fazla 5000 milisaniye
 - Yinelenen veya sıfır option kimliği reddedilir
 
-Çalışan doğrudan seçim örneği `examples/foundation.pwn` içindedir.
+Çalışan modal tıklama örneği `examples/foundation.pwn` içindedir. Oyunda
+`/omptarget` komutu aynı beş saniyelik context'i yeniden yayınlar.
 
 ## Protokol mesajları
 

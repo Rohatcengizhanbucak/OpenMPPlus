@@ -31,5 +31,16 @@ struct TargetUiModel
     friend bool operator==(const TargetUiModel&, const TargetUiModel&) = default;
 };
 
+struct TargetUiSelection
+{
+    std::uint64_t contextId{};
+    std::uint32_t targetId{};
+    std::uint32_t optionId{};
+
+    friend bool operator==(const TargetUiSelection&, const TargetUiSelection&) = default;
+};
+
 [[nodiscard]] TargetUiModel makeTargetUiModel(const TargetController::Snapshot& snapshot);
+[[nodiscard]] bool isTargetUiSelectionAllowed(const TargetController::Snapshot& snapshot,
+                                              const TargetUiSelection& selection);
 } // namespace omp_plus

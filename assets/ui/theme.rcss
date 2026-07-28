@@ -61,6 +61,7 @@ body
     border: 1dp #5eead4c8;
     border-radius: 9dp;
     color: #e8fffb;
+    pointer-events: auto;
 }
 
 .target-title
@@ -97,12 +98,15 @@ body
     background-color: #173038d8;
     border-radius: 5dp;
     color: #e8fffb;
+    cursor: pointer;
 }
 
 .target-option.disabled
 {
     color: #718b87;
     background-color: #111c20d8;
+    cursor: unavailable;
+    pointer-events: none;
 }
 
 .target-footer

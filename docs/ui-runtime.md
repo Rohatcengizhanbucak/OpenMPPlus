@@ -81,9 +81,27 @@ Render thread bu kopyayı `TargetUiModel` değerine dönüştürür; yalnız de�
 alanları `DirtyVariable` ile işaretler. Böylece RmlUi hiçbir zaman worker-owned
 controller belleğine doğrudan erişmez.
 
-`foundation.rml` modelden passive ALT prompt'u ve menu açıkken salt-okunur seçenek
-listesi üretir. Bu aşamada UI event callback'i bağlanmaz; seçim ve diğer aksiyonlar
-roadmap'teki Event Bridge maddesinde server-authoritative mesajlara bağlanacaktır.
+`foundation.rml` modelden passive ALT prompt'u ve menu açıkken tıklanabilir seçenek
+listesi üretir.
+
+## Event bridge ve modal input
+
+Data model'deki `target_select` callback'i render thread'inde yalnız seçili option
+kimliği ile modeldeki context/target kimliklerini kopyalar. Komut, transport
+modülündeki en fazla 16 öğelik kilitli kuyruğa yazılır; render callback'i
+`TargetController` veya RakClient nesnesine doğrudan dokunmaz.
+
+Transport worker kuyruktaki her komutu kendi güncel target snapshot'ı ile
+karşılaştırır. Context aktif ve modal açık değilse, kimlikler değişmişse ya da
+option yok/devre dışıysa komut stale kabul edilip bırakılır. Geçerli komut
+`TargetController::select` üzerinden `TARGET_SELECT` paketine dönüşür; component
+aynı seçimi server-owned registry ve sona erme süresiyle tekrar doğrular.
+
+Modal açık ve görünürken Win32 cursor konumu her frame RmlUi context'ine aktarılır;
+sol tuş kenarları `ProcessMouseButtonDown/Up` olaylarına çevrilir. Runtime cursor
+gösterim sayacını ve önceki clip rectangle'ını saklar. Menü kapanınca, UI
+gizlenince veya runtime durunca tuş durumu bırakılır, cursor sayacı dengelenir ve
+önceki clip alanı geri yüklenir.
 
 ## Görünürlük kapısı
 
@@ -107,11 +125,16 @@ dışarı çıkılmasını da engeller.
 Bu katman ağdan gelen keyfi dosya yollarına güvenmez; sonraki document yükleme
 API'leri de aynı kök-sınırlı çözümleyiciyi kullanacaktır.
 
+Windows legacy file virtualization etkinse `GetModuleFileName` istenen fiziksel
+yolu döndürebilirken modül gerçekte kullanıcının `VirtualStore` kopyasından
+yüklenebilir. Runtime modül dosyasını read-only handle ile açıp
+`GetFinalPathNameByHandle` üzerinden gerçek backing path'i çözer. Böylece ASI ile
+RML/font dosyaları aynı canonical kökte kalır; fiziksel kurulumda yol değişmez.
+
 ## Kapsam
 
-Bu milestone D3D9 yaşam döngüsü, gerçek RmlUi context'i, paketli asset yüzeyi ve
-server-owned target data model binding'ini kapsar. Input event bridge sonraki
-0.4 maddesidir.
+Bu milestone D3D9 yaşam döngüsü, gerçek RmlUi context'i, paketli asset yüzeyi,
+server-owned target data model binding'i ve modal target event bridge'ini kapsar.
 
 ## Doğrulama
 
@@ -127,3 +150,11 @@ target `1001`, başlık ve tek option ile `active=1` olarak prompt'a yansıdı; 
 saniyelik süre sonunda `active=0`, `target=0`, `options=0` güncellemesi prompt'u
 temizledi. Model/RML logunda error veya warning oluşmadı. Oyun normal kapandı ve
 yeni CrashInfo kaydı oluşmadı.
+
+0.4.5 Event Bridge doğrulamasında `/omptarget` context'i ALT ile modal açıldı;
+runtime cursor'u etkinleştirdi ve backbuffer'a ölçeklenmiş `x=821, y=370`
+konumundaki sol tık RmlUi `target_select` callback'ine ulaştı. Callback seçimi
+kuyruğa yazdı, transport worker aynı context için `option=1` event'ini kabul etti
+ve server `TARGET_CLEAR` döndürdü. Model `active=0` durumuna geçerken modal mouse
+yaşam döngüsü bırakıldı. Strict Release/Win32 build ile core ve client-load smoke
+testlerinin ikisi de geçti.

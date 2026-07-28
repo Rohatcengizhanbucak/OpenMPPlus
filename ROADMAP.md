@@ -57,7 +57,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 - [x] D3D9 render backend
 - [x] RmlUi context ve asset katmanı
 - [x] Data model binding
-- [ ] Event bridge
+- [x] Event bridge
 - [ ] DPI ve safe-zone ölçekleme
 - [ ] Localization
 - [ ] Geliştirme debugger'ı
@@ -90,6 +90,20 @@ data model'i runtime durumu, target/context kimlikleri, başlık, prompt/menu du
 ve seçenek dizisini bağlar. `foundation.rml` artık bu veriden passive prompt ve
 salt-okunur modal seçenek görünümü üretir; aksiyon event'leri bir sonraki Event
 Bridge maddesinin kapsamındadır.
+
+0.4.5 ilerlemesi: RmlUi `target_select` callback'i render thread'inde controller
+veya network nesnesine dokunmaz; kimlikleri en fazla 16 öğelik bir komut kuyruğuna
+yazar. Transport worker menünün hâlâ açık olduğunu, context/target kimliklerini ve
+option durumunu kendi güncel snapshot'ından yeniden doğrular; yalnız geçerli seçim
+`TARGET_SELECT` paketine dönüşür. Modal açılışta Win32 fare konumu RmlUi context'ine
+aktarılır, cursor görünür ve serbest hâle getirilir; kapanış, focus/ESC, visibility
+ve shutdown yolları cursor/clip durumunu geri yükler.
+
+Canlı doğrulama: GTA SA 1.0 US oturumunda `/omptarget` ile yayınlanan context
+ALT ile modal duruma geçti. Sol tık RmlUi tarafından `option=1` olarak kuyruğa
+alındı, transport worker aynı context/target/option üçlüsünü kabul etti ve server
+seçimi tükettikten sonra `TARGET_CLEAR` döndürdü. Menü kapanışında modal cursor
+durumu ve input lease'i aynı frame zincirinde bırakıldı.
 
 ## 0.5 — Server-authoritative UI
 

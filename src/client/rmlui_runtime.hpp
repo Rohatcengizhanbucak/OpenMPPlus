@@ -39,6 +39,8 @@ class RmlUiRuntime final : public Module
         std::uint64_t frames{};
         std::uint64_t drawCalls{};
         std::uint64_t modelUpdates{};
+        std::uint64_t eventsQueued{};
+        std::uint64_t eventsRejected{};
     };
 
     RmlUiRuntime(D3D9RenderBackend& renderBackend, TransportModule& transport, HMODULE module);
@@ -60,6 +62,10 @@ class RmlUiRuntime final : public Module
     void onDeviceReset(IDirect3DDevice9& device);
     void updateVisibility(bool visible);
     void synchronizeDataModel();
+    void handleTargetSelection(const Rml::VariantList& arguments);
+    void processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled);
+    void activateModalInput(HWND window);
+    void releaseModalInput() noexcept;
 
     D3D9RenderBackend& renderBackend_;
     TransportModule& transport_;
@@ -82,5 +88,14 @@ class RmlUiRuntime final : public Module
     std::atomic_bool firstGeometryLogged_{false};
     std::atomic_uint64_t frames_{};
     std::atomic_uint64_t modelUpdates_{};
+    std::atomic_uint64_t eventsQueued_{};
+    std::atomic_uint64_t eventsRejected_{};
+    bool modalInputActive_{};
+    bool leftMouseDown_{};
+    int mouseX_{};
+    int mouseY_{};
+    int cursorShowAdjustments_{};
+    RECT savedCursorClip_{};
+    bool savedCursorClipValid_{};
 };
 } // namespace omp_plus::client

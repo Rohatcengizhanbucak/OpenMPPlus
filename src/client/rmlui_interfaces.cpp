@@ -82,6 +82,33 @@ bool RmlUiSystemInterface::LogMessage(Rml::Log::Type type, const Rml::String& me
     return true;
 }
 
+void RmlUiSystemInterface::SetMouseCursor(const Rml::String& cursorName)
+{
+    if (!window_)
+        return;
+
+    const char* cursor = IDC_ARROW;
+    if (cursorName == "pointer")
+        cursor = IDC_HAND;
+    else if (cursorName == "move")
+        cursor = IDC_SIZEALL;
+    else if (cursorName == "resize")
+        cursor = IDC_SIZENWSE;
+    else if (cursorName == "cross")
+        cursor = IDC_CROSS;
+    else if (cursorName == "text")
+        cursor = IDC_IBEAM;
+    else if (cursorName == "unavailable")
+        cursor = IDC_NO;
+
+    static_cast<void>(SetCursor(LoadCursorA(nullptr, cursor)));
+}
+
+void RmlUiSystemInterface::setWindow(HWND window)
+{
+    window_ = window;
+}
+
 RmlUiFileInterface::RmlUiFileInterface(AssetStore store) : store_(std::move(store)) {}
 
 Rml::FileHandle RmlUiFileInterface::Open(const Rml::String& path)

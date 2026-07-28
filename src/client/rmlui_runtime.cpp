@@ -7,7 +7,9 @@
 #include "transport_module.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Input.h>
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <sstream>
@@ -18,6 +20,55 @@ namespace
 {
 constexpr std::string_view kContextName = "openmp-plus";
 constexpr std::string_view kDataModelName = "openmp_plus";
+constexpr int kMaxCursorShowAdjustments = 32;
+
+bool asyncKeyDown(int key)
+{
+    return (GetAsyncKeyState(key) & 0x8000) != 0;
+}
+
+std::filesystem::path effectiveModulePath(const std::filesystem::path& reportedPath)
+{
+    const HANDLE file =
+        CreateFileW(reportedPath.c_str(), FILE_READ_ATTRIBUTES,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return reportedPath;
+
+    std::array<wchar_t, 32768> resolved{};
+    const DWORD length =
+        GetFinalPathNameByHandleW(file, resolved.data(), static_cast<DWORD>(resolved.size()),
+                                  FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(file);
+    if (length == 0 || length >= resolved.size())
+        return reportedPath;
+
+    std::wstring path(resolved.data(), length);
+    constexpr std::wstring_view kUncPrefix = L"\\\\?\\UNC\\";
+    constexpr std::wstring_view kPathPrefix = L"\\\\?\\";
+    if (path.starts_with(kUncPrefix))
+        path = L"\\\\" + path.substr(kUncPrefix.size());
+    else if (path.starts_with(kPathPrefix))
+        path.erase(0, kPathPrefix.size());
+    return path;
+}
+
+int keyModifiers()
+{
+    int modifiers = 0;
+    if (GetKeyState(VK_CAPITAL) & 1)
+        modifiers |= Rml::Input::KM_CAPSLOCK;
+    if (GetKeyState(VK_NUMLOCK) & 1)
+        modifiers |= Rml::Input::KM_NUMLOCK;
+    if (asyncKeyDown(VK_SHIFT))
+        modifiers |= Rml::Input::KM_SHIFT;
+    if (asyncKeyDown(VK_CONTROL))
+        modifiers |= Rml::Input::KM_CTRL;
+    if (asyncKeyDown(VK_MENU))
+        modifiers |= Rml::Input::KM_ALT;
+    return modifiers;
+}
 
 std::filesystem::path assetRoot(HMODULE module)
 {
@@ -26,7 +77,9 @@ std::filesystem::path assetRoot(HMODULE module)
     if (length == 0 || length >= path.size())
         return {};
 
-    return std::filesystem::path(path.data()).parent_path() / L"openmp-plus" / L"ui";
+    const std::filesystem::path modulePath =
+        effectiveModulePath(std::filesystem::path(path.data()));
+    return modulePath.parent_path() / L"openmp-plus" / L"ui";
 }
 } // namespace
 
@@ -59,6 +112,8 @@ bool RmlUiRuntime::start()
     visibilityLogged_.store(false);
     frames_.store(0);
     modelUpdates_.store(0);
+    eventsQueued_.store(0);
+    eventsRejected_.store(0);
     if (fileInterface_.root().empty())
     {
         active_.store(false);
@@ -99,12 +154,15 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
             .visible = visible_.load(),
             .frames = frames_.load(),
             .drawCalls = renderer_.drawCalls(),
-            .modelUpdates = modelUpdates_.load()};
+            .modelUpdates = modelUpdates_.load(),
+            .eventsQueued = eventsQueued_.load(),
+            .eventsRejected = eventsRejected_.load()};
 }
 
 bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
 {
     renderer_.setDevice(frame.device);
+    systemInterface_.setWindow(frame.window);
     Rml::SetSystemInterface(&systemInterface_);
     Rml::SetRenderInterface(&renderer_);
     Rml::SetFileInterface(&fileInterface_);
@@ -186,14 +244,24 @@ bool RmlUiRuntime::initializeDataModel()
         return false;
     }
 
+    if (!constructor.BindEventCallback(
+            "target_select",
+            [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+            { handleTargetSelection(arguments); }))
+    {
+        static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
+        return false;
+    }
+
     dataModelHandle_ = constructor.GetModelHandle();
     dataModelBound_.store(true);
-    ClientLog::instance().write("RmlUi openmp_plus data model bound.");
+    ClientLog::instance().write("RmlUi openmp_plus data model and target event bridge bound.");
     return true;
 }
 
 void RmlUiRuntime::shutdown() noexcept
 {
+    releaseModalInput();
     if (initialized_.load())
     {
         foundationDocument_ = nullptr;
@@ -212,6 +280,7 @@ void RmlUiRuntime::shutdown() noexcept
     visible_.store(false);
     visibilityLogged_.store(false);
     targetModel_ = {};
+    systemInterface_.setWindow(nullptr);
 }
 
 void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
@@ -254,7 +323,9 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
 
     synchronizeDataModel();
     renderer_.setDevice(frame.device);
+    systemInterface_.setWindow(frame.window);
     context_->SetDimensions({static_cast<int>(frame.width), static_cast<int>(frame.height)});
+    processModalInput(frame, shouldShow && targetModel_.menuOpen);
     static_cast<void>(context_->Update());
     if (!shouldShow)
         return;
@@ -268,6 +339,138 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
 
     if (renderer_.drawCalls() > 0 && !firstGeometryLogged_.exchange(true))
         ClientLog::instance().write("RmlUi rendered its first D3D9 geometry batch.");
+}
+
+void RmlUiRuntime::handleTargetSelection(const Rml::VariantList& arguments)
+{
+    const std::uint32_t optionId =
+        arguments.size() == 1 ? arguments[0].Get<std::uint32_t>(0) : 0;
+    const auto option =
+        std::find_if(targetModel_.options.begin(), targetModel_.options.end(),
+                     [optionId](const TargetUiOption& candidate)
+                     { return candidate.id == optionId && candidate.enabled; });
+    const TargetUiSelection selection{.contextId = targetModel_.contextId,
+                                      .targetId = targetModel_.targetId,
+                                      .optionId = optionId};
+    const bool modelAllows = targetModel_.active && targetModel_.menuOpen &&
+                             option != targetModel_.options.end();
+    if (!modelAllows || !transport_.queueTargetSelection(selection))
+    {
+        eventsRejected_.fetch_add(1);
+        std::ostringstream message;
+        message << "RmlUi rejected target event: context=" << selection.contextId
+                << " target=" << selection.targetId << " option=" << selection.optionId << '.';
+        ClientLog::instance().write(message.str());
+        return;
+    }
+
+    eventsQueued_.fetch_add(1);
+    std::ostringstream message;
+    message << "RmlUi queued target event: context=" << selection.contextId
+            << " target=" << selection.targetId << " option=" << selection.optionId << '.';
+    ClientLog::instance().write(message.str());
+}
+
+void RmlUiRuntime::processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled)
+{
+    if (!enabled || !frame.window || !IsWindow(frame.window))
+    {
+        releaseModalInput();
+        return;
+    }
+
+    if (!modalInputActive_)
+        activateModalInput(frame.window);
+
+    POINT cursor{};
+    if (GetCursorPos(&cursor) && ScreenToClient(frame.window, &cursor))
+    {
+        RECT client{};
+        if (GetClientRect(frame.window, &client))
+        {
+            const int width = client.right - client.left;
+            const int height = client.bottom - client.top;
+            if (width > 0 && height > 0)
+            {
+                cursor.x = MulDiv(cursor.x, static_cast<int>(frame.width), width);
+                cursor.y = MulDiv(cursor.y, static_cast<int>(frame.height), height);
+            }
+        }
+        mouseX_ = cursor.x;
+        mouseY_ = cursor.y;
+        static_cast<void>(context_->ProcessMouseMove(mouseX_, mouseY_, keyModifiers()));
+    }
+
+    const SHORT leftMouseState = GetAsyncKeyState(VK_LBUTTON);
+    const bool leftMouseDown = (leftMouseState & 0x8000) != 0;
+    if (leftMouseDown && !leftMouseDown_)
+    {
+        const bool handled = context_->ProcessMouseButtonDown(0, keyModifiers());
+        std::ostringstream message;
+        message << "RmlUi mouse down: x=" << mouseX_ << " y=" << mouseY_
+                << " handled=" << handled << '.';
+        ClientLog::instance().write(message.str());
+    }
+    else if (!leftMouseDown && leftMouseDown_)
+    {
+        const bool handled = context_->ProcessMouseButtonUp(0, keyModifiers());
+        std::ostringstream message;
+        message << "RmlUi mouse up: x=" << mouseX_ << " y=" << mouseY_
+                << " handled=" << handled << '.';
+        ClientLog::instance().write(message.str());
+    }
+    else if (!leftMouseDown && !leftMouseDown_ && (leftMouseState & 1) != 0)
+    {
+        const bool downHandled = context_->ProcessMouseButtonDown(0, keyModifiers());
+        const bool upHandled = context_->ProcessMouseButtonUp(0, keyModifiers());
+        std::ostringstream message;
+        message << "RmlUi mouse click pulse: x=" << mouseX_ << " y=" << mouseY_
+                << " down=" << downHandled << " up=" << upHandled << '.';
+        ClientLog::instance().write(message.str());
+    }
+    leftMouseDown_ = leftMouseDown;
+}
+
+void RmlUiRuntime::activateModalInput(HWND window)
+{
+    modalInputActive_ = true;
+    leftMouseDown_ = asyncKeyDown(VK_LBUTTON);
+    mouseX_ = 0;
+    mouseY_ = 0;
+    savedCursorClipValid_ = GetClipCursor(&savedCursorClip_) != FALSE;
+    static_cast<void>(ClipCursor(nullptr));
+    cursorShowAdjustments_ = 0;
+    while (cursorShowAdjustments_ < kMaxCursorShowAdjustments)
+    {
+        const int displayCount = ShowCursor(TRUE);
+        ++cursorShowAdjustments_;
+        if (displayCount >= 0)
+            break;
+    }
+
+    systemInterface_.setWindow(window);
+    static_cast<void>(SetCursor(LoadCursorA(nullptr, IDC_ARROW)));
+    ClientLog::instance().write("RmlUi modal mouse input activated.");
+}
+
+void RmlUiRuntime::releaseModalInput() noexcept
+{
+    if (!modalInputActive_)
+        return;
+
+    if (context_ && leftMouseDown_)
+        static_cast<void>(context_->ProcessMouseButtonUp(0, keyModifiers()));
+    leftMouseDown_ = false;
+
+    for (int index = 0; index < cursorShowAdjustments_; ++index)
+        static_cast<void>(ShowCursor(FALSE));
+    cursorShowAdjustments_ = 0;
+
+    if (savedCursorClipValid_)
+        static_cast<void>(ClipCursor(&savedCursorClip_));
+    savedCursorClipValid_ = false;
+    modalInputActive_ = false;
+    ClientLog::instance().write("RmlUi modal mouse input released.");
 }
 
 void RmlUiRuntime::synchronizeDataModel()

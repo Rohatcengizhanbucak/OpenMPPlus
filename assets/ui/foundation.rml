@@ -22,7 +22,8 @@
             <div class="target-title">{{target_title}}</div>
             <div class="target-option"
                  data-for="option : target_options"
-                 data-class-disabled="!option.enabled">
+                 data-class-disabled="!option.enabled"
+                 data-event-click="target_select(option.id)">
                 <span class="target-index">{{it_index + 1}}</span>
                 {{option.label}}
             </div>

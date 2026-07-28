@@ -32,4 +32,20 @@ TargetUiModel makeTargetUiModel(const TargetController::Snapshot& snapshot)
 
     return model;
 }
+
+bool isTargetUiSelectionAllowed(const TargetController::Snapshot& snapshot,
+                                const TargetUiSelection& selection)
+{
+    if (!snapshot.active || !snapshot.menuOpen || selection.contextId == 0 ||
+        selection.targetId == 0 || selection.optionId == 0 ||
+        snapshot.contextId != selection.contextId || snapshot.targetId != selection.targetId)
+    {
+        return false;
+    }
+
+    return std::any_of(
+        snapshot.options.begin(), snapshot.options.end(),
+        [&selection](const protocol::TargetOption& option)
+        { return option.id == selection.optionId && option.enabled; });
+}
 } // namespace omp_plus

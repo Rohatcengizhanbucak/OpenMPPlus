@@ -20,6 +20,7 @@ class TransportModule final : public Module
     [[nodiscard]] bool start() override;
     void stop() noexcept override;
     void requestStop() noexcept;
+    [[nodiscard]] bool isReady() const;
 
   private:
     void run(std::stop_token stopToken);
@@ -32,5 +33,6 @@ class TransportModule final : public Module
     TargetController target_;
     std::jthread worker_;
     std::atomic_bool active_{false};
+    std::atomic_bool ready_{false};
 };
 } // namespace omp_plus::client

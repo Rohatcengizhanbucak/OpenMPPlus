@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.2
+    VERSION 0.4.3
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -102,6 +102,7 @@ if(OPENMP_PLUS_BUILD_CLIENT)
         src/client/client_runtime.cpp
         src/client/d3d9_render_backend.cpp
         src/client/dllmain.cpp
+        src/client/gta_ui_state.cpp
         src/client/rmlui_d3d9_renderer.cpp
         src/client/rmlui_interfaces.cpp
         src/client/rmlui_runtime.cpp
@@ -223,6 +224,7 @@ if(BUILD_TESTING)
         tests/session_registry_tests.cpp
         tests/target_controller_tests.cpp
         tests/target_registry_tests.cpp
+        tests/ui_visibility_tests.cpp
         tests/test_main.cpp
     )
     target_include_directories(openmp_plus_tests PRIVATE include tests)

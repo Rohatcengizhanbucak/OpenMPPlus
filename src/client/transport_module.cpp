@@ -27,6 +27,7 @@ bool TransportModule::start()
     if (active_.exchange(true))
         return true;
 
+    ready_.store(false);
     try
     {
         worker_ = std::jthread([this](std::stop_token stopToken) { run(stopToken); });
@@ -34,6 +35,7 @@ bool TransportModule::start()
     }
     catch (...)
     {
+        ready_.store(false);
         active_.store(false);
         return false;
     }
@@ -48,9 +50,15 @@ void TransportModule::stop() noexcept
 
 void TransportModule::requestStop() noexcept
 {
+    ready_.store(false);
     active_.store(false);
     if (worker_.joinable())
         worker_.request_stop();
+}
+
+bool TransportModule::isReady() const
+{
+    return ready_.load();
 }
 
 void TransportModule::run(std::stop_token stopToken)
@@ -81,6 +89,7 @@ void TransportModule::run(std::stop_token stopToken)
     {
         controller_.tick();
         const ConnectionController::State currentState = controller_.state();
+        ready_.store(currentState == ConnectionController::State::Ready);
         if (currentState != previousState)
         {
             std::ostringstream message;
@@ -97,6 +106,7 @@ void TransportModule::run(std::stop_token stopToken)
     }
 
     target_.clear();
+    ready_.store(false);
     controller_.stop();
     const ConnectionController::Diagnostics& diagnostics = controller_.diagnostics();
     std::ostringstream message;
@@ -105,6 +115,7 @@ void TransportModule::run(std::stop_token stopToken)
             << " received=" << diagnostics.framesReceived
             << " rejected=" << diagnostics.framesRejected << '.';
     ClientLog::instance().write(message.str());
+    ready_.store(false);
     active_.store(false);
 }
 

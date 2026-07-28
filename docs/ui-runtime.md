@@ -59,12 +59,22 @@ bağlar. İlk geçerli oyun frame'inde:
 1. System, file ve D3D9 render interface'leri kaydedilir.
 2. Paketli Lato fontu FreeType ile yüklenir.
 3. Viewport boyutunda `openmp-plus` context'i oluşturulur.
-4. `foundation.rml` pasif document olarak gösterilir.
+4. `foundation.rml` pasif document olarak yüklenir; görünürlük kapısı açılana
+   kadar gizli tutulur.
 
 Context her frame update/render edilir ve viewport değişince boyutu yenilenir.
 Renderer, RmlUi'nin premultiplied-alpha sözleşmesini `ONE / INV_SRC_ALPHA`
 blend ile uygular. Geometry, scissor, üretilen font texture'ları ve sıkıştırmasız
 24/32-bit TGA assetleri desteklenir.
+
+## Görünürlük kapısı
+
+Passive UI yalnız istemci transport handshake'i `ready` durumundayken, GTA oyuncu
+dünyası ve HUD hazırken gösterilir. GTA SA 1.0 US ana menü, pause ve front-end
+menü bayraklarından herhangi biri aktifse document aynı frame içinde gizlenir.
+Bu nedenle yükleme ekranı ve ESC menüsü OpenMP+ overlay'i içermez. Oyuna dönüldüğünde
+aynı document yeniden gösterilir. Sabit GTA durum adreslerinden biri güvenle
+okunamazsa politika fail-closed davranır ve UI çizmez.
 
 ## Asset katmanı
 
@@ -87,9 +97,11 @@ maddeleridir.
 
 ## Doğrulama
 
-28 Temmuz 2026 tarihli `0.4.2` Release/Win32 build'i GTA SA 1.0 US üzerinde
+28 Temmuz 2026 tarihli `0.4.3` Release/Win32 build'i GTA SA 1.0 US üzerinde
 mevcut oyun cihazına bağlandı; `foundation.rml` yüklendi ve ilk D3D9 geometry
 batch'i çizildi. Canlı log gameplay'in `2048x1024` ara target'ının reddedildiğini
 ve `1920x1080` backbuffer'ın kullanıldığını doğruladı. Gameplay ve ESC ekran
-yakalamalarında yalnız tek overlay kaldı. Aynı oturumda transport handshake'i
-`ready` durumuna geçti, oyun normal kapandı ve yeni CrashInfo kaydı oluşmadı.
+yakalamalarında ara target kaynaklı ikinci overlay oluşmadı; 0.4.3 görünürlük
+kapısı yükleme ve ESC menüsünde document'i tamamen gizledi. Aynı oturumda transport
+handshake'i `ready` durumuna geçti, oyun normal kapandı ve yeni CrashInfo kaydı
+oluşmadı.

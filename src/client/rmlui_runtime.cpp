@@ -1,7 +1,10 @@
 #include "rmlui_runtime.hpp"
 
 #include "client_log.hpp"
+#include "gta_ui_state.hpp"
 #include "openmp_plus/asset_store.hpp"
+#include "openmp_plus/ui_visibility.hpp"
+#include "transport_module.hpp"
 
 #include <RmlUi/Core.h>
 
@@ -26,8 +29,11 @@ std::filesystem::path assetRoot(HMODULE module)
 }
 } // namespace
 
-RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend, HMODULE module)
-    : renderBackend_(renderBackend), fileInterface_(AssetStore(assetRoot(module)))
+RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend,
+                           TransportModule& transport,
+                           HMODULE module)
+    : renderBackend_(renderBackend), transport_(transport),
+      fileInterface_(AssetStore(assetRoot(module)))
 {
 }
 
@@ -48,6 +54,8 @@ bool RmlUiRuntime::start()
 
     failed_.store(false);
     firstGeometryLogged_.store(false);
+    visible_.store(false);
+    visibilityLogged_.store(false);
     frames_.store(0);
     if (fileInterface_.root().empty())
     {
@@ -85,6 +93,7 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
     return {.active = active_.load(),
             .initialized = initialized_.load(),
             .documentLoaded = documentLoaded_.load(),
+            .visible = visible_.load(),
             .frames = frames_.load(),
             .drawCalls = renderer_.drawCalls()};
 }
@@ -128,7 +137,6 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
         return false;
     }
 
-    foundationDocument_->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     initialized_.store(true);
     documentLoaded_.store(true);
 
@@ -152,6 +160,8 @@ void RmlUiRuntime::shutdown() noexcept
 
     initialized_.store(false);
     documentLoaded_.store(false);
+    visible_.store(false);
+    visibilityLogged_.store(false);
 }
 
 void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
@@ -166,9 +176,38 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
         return;
     }
 
+    const GtaUiState game = readGtaUiState();
+    const UiVisibilityInput visibility{
+        .transportReady = transport_.isReady(),
+        .gameStateReadable = game.readable,
+        .worldReady = game.worldReady,
+        .hudVisible = game.hudVisible,
+        .mainMenu = game.mainMenu,
+        .paused = game.paused,
+        .frontEndMenu = game.frontEndMenu,
+    };
+    const bool shouldShow = shouldRenderPassiveUi(visibility);
+    if (!visibilityLogged_.load() || shouldShow != visible_.load())
+    {
+        updateVisibility(shouldShow);
+
+        std::ostringstream message;
+        message << "RmlUi visibility: " << (shouldShow ? "visible" : "hidden")
+                << " (transport=" << visibility.transportReady
+                << " readable=" << visibility.gameStateReadable
+                << " world=" << visibility.worldReady << " hud=" << visibility.hudVisible
+                << " mainMenu=" << visibility.mainMenu << " paused=" << visibility.paused
+                << " frontEndMenu=" << visibility.frontEndMenu << ").";
+        ClientLog::instance().write(message.str());
+        visibilityLogged_.store(true);
+    }
+
     renderer_.setDevice(frame.device);
     context_->SetDimensions({static_cast<int>(frame.width), static_cast<int>(frame.height)});
     static_cast<void>(context_->Update());
+    if (!shouldShow)
+        return;
+
     if (!renderer_.beginFrame(frame.width, frame.height))
         return;
 
@@ -178,6 +217,18 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
 
     if (renderer_.drawCalls() > 0 && !firstGeometryLogged_.exchange(true))
         ClientLog::instance().write("RmlUi rendered its first D3D9 geometry batch.");
+}
+
+void RmlUiRuntime::updateVisibility(bool visible)
+{
+    if (!foundationDocument_)
+        return;
+
+    if (visible)
+        foundationDocument_->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    else
+        foundationDocument_->Hide();
+    visible_.store(visible);
 }
 
 void RmlUiRuntime::onDeviceLost(IDirect3DDevice9&)

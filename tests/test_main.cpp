@@ -13,6 +13,7 @@ void runSampProfileTests();
 void runSessionRegistryTests();
 void runTargetControllerTests();
 void runTargetRegistryTests();
+void runUiVisibilityTests();
 
 int main()
 {
@@ -28,6 +29,7 @@ int main()
         runTargetControllerTests();
         runInputManagerTests();
         runRuntimeTests();
+        runUiVisibilityTests();
         std::cout << "OpenMP+ tests passed.\n";
         return 0;
     }

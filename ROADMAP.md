@@ -79,6 +79,11 @@ aynı D3D9 state-block sözleşmesi içinde update/render edilir.
 çıkarıldı. RmlUi yalnız implicit swap-chain backbuffer'ı `1920x1080` aktifken
 çizilir; böylece gameplay ve ESC görünümünde overlay tek kopya kalır.
 
+0.4.3 düzeltmesi: Passive RmlUi document artık transport `ready` olmadan, oyuncu
+dünyası/HUD hazır değilken veya GTA ana menü, pause ya da front-end menüsündeyken
+gösterilmez. ESC ile pause açıldığında document gizlenir, oyuna dönünce yeniden
+gösterilir; GTA durum belleği okunamazsa görünürlük güvenli biçimde kapalı kalır.
+
 ## 0.5 — Server-authoritative UI
 
 - [ ] Document session registry

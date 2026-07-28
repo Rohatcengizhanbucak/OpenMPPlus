@@ -22,6 +22,8 @@ class ElementDocument;
 
 namespace omp_plus::client
 {
+class TransportModule;
+
 class RmlUiRuntime final : public Module
 {
   public:
@@ -30,11 +32,12 @@ class RmlUiRuntime final : public Module
         bool active{};
         bool initialized{};
         bool documentLoaded{};
+        bool visible{};
         std::uint64_t frames{};
         std::uint64_t drawCalls{};
     };
 
-    RmlUiRuntime(D3D9RenderBackend& renderBackend, HMODULE module);
+    RmlUiRuntime(D3D9RenderBackend& renderBackend, TransportModule& transport, HMODULE module);
     ~RmlUiRuntime() override;
 
     [[nodiscard]] std::string_view name() const override;
@@ -50,8 +53,10 @@ class RmlUiRuntime final : public Module
     void onFrame(const D3D9RenderBackend::FrameContext& frame);
     void onDeviceLost(IDirect3DDevice9& device);
     void onDeviceReset(IDirect3DDevice9& device);
+    void updateVisibility(bool visible);
 
     D3D9RenderBackend& renderBackend_;
+    TransportModule& transport_;
     RmlUiD3D9Renderer renderer_;
     RmlUiSystemInterface systemInterface_;
     RmlUiFileInterface fileInterface_;
@@ -61,6 +66,8 @@ class RmlUiRuntime final : public Module
     std::atomic_bool active_{false};
     std::atomic_bool initialized_{false};
     std::atomic_bool documentLoaded_{false};
+    std::atomic_bool visible_{false};
+    std::atomic_bool visibilityLogged_{false};
     std::atomic_bool failed_{false};
     std::atomic_bool firstGeometryLogged_{false};
     std::atomic_uint64_t frames_{};

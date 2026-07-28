@@ -63,13 +63,15 @@ bool ClientRuntime::initialize()
         if (!runtime_.add(std::move(render)))
             return false;
 
-        auto rmlUi = std::make_unique<RmlUiRuntime>(*renderModule_, module_);
+        auto transport = std::make_unique<TransportModule>(input_);
+        transportModule_ = transport.get();
+
+        auto rmlUi =
+            std::make_unique<RmlUiRuntime>(*renderModule_, *transportModule_, module_);
         rmlUiModule_ = rmlUi.get();
         if (!runtime_.add(std::move(rmlUi)))
             return false;
 
-        auto transport = std::make_unique<TransportModule>(input_);
-        transportModule_ = transport.get();
         if (!runtime_.add(std::move(transport)))
             return false;
     }

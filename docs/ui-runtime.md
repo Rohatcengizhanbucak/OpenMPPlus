@@ -67,6 +67,28 @@ Renderer, RmlUi'nin premultiplied-alpha sözleşmesini `ONE / INV_SRC_ALPHA`
 blend ile uygular. Geometry, scissor, üretilen font texture'ları ve sıkıştırmasız
 24/32-bit TGA assetleri desteklenir.
 
+## DPI ve safe-zone
+
+Runtime GTA sürecinin DPI farkındalık modunu değiştirmez. Pencerenin salt-okunur
+DPI değeri `GetDpiForWindow` ile alınır; API bulunamazsa window device context
+değeri kullanılır. RmlUi density-independent pixel oranı, `dpi / 96` ile
+backbuffer/client ölçeğinin güvenli büyüğünden hesaplanır ve `1.0–2.5` aralığında
+tutulur. Böylece hem DPI-aware hem de Windows tarafından sanallaştırılan legacy
+pencere düzenlerinde `dp` değerleri fiziksel render alanıyla eşleşir.
+
+`foundation.rml` bütün passive ve modal içeriği tek `safe-zone` kökü altında
+tutar. Temel inset kısa kenarın yüzde 2,5'idir; DPI'ya bağlı alt/üst sınırlar
+aşırı küçük veya büyük boşlukları önler. 16:9'dan geniş backbuffer'larda yatay
+inset merkezlenmiş 16:9 tasarım alanını koruyacak şekilde büyür ve ekran
+genişliğinin yüzde 22'sinde sınırlandırılır. Dikey inset yüzde 12'yi aşmaz.
+Inset'ler fiziksel `px`, görsel ölçüler ise DPI ölçekli `dp` olarak uygulanır.
+Top-right diagnostic badge ayrıca GTA silah/para HUD alanı için `300dp` yatay
+rezerv kullanır; target prompt ve modal merkezlenmiş safe-zone alanında kalır.
+
+Layout yalnız hesaplanan değer değiştiğinde RmlUi document'ini kirletir.
+`calculateUiViewportLayout` platformdan bağımsızdır ve 1080p, 4K/200% DPI,
+DPI virtualization, 21:9 ve aşırı ultrawide girdileriyle otomatik test edilir.
+
 ## Data model binding
 
 `openmp_plus` adlı RmlUi data model'i document yüklenmeden önce oluşturulur.
@@ -229,3 +251,11 @@ taşındı. Gerçek DL-R1 oturumunda cursor option üzerine getirildiğinde SA-M
 şekli korunurken option arka planı, çerçevesi ve index rozeti hover renklerine
 geçti; sabit 1dp çerçeve sayesinde menü yerleşimi değişmedi. Core ve client-load
 smoke testlerinin ikisi de geçti.
+
+0.4.11 Release/Win32 paketi ve güncel UI assetleri canlı VirtualStore kurulumuna
+taşındı. 1920x1080 backbuffer ve 120 DPI ile runtime `dpRatio=1.25` ve
+`safe=27,27,27,27` hesapladı. Görsel kontrolde diagnostic badge, ayrılmış `300dp`
+alan sayesinde GTA silah/para HUD'una binmedi; target prompt safe-zone içinde
+kaldı. Aynı oturumda modal SA-MP cursor mode 2 ile açıldı ve kapanışta
+`currentMode=2 finalMode=0 released=1` kaydı üretildi. Core ve client-load smoke
+testlerinin ikisi de geçti.

@@ -67,7 +67,7 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.10-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+`0.4.11-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
 gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
 yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
 snapshot'ını kullanan RmlUi data model binding'i. Modal seçenek event'leri
@@ -81,7 +81,7 @@ kamera kilidi ve oyun input'u SA-MP'nin kendi chat/dialog mekanizmasıyla aynı
 yoldan geri bırakılır. Desteklenmeyen profiller güvenli Win32/D3D fallback'ini
 kullanır.
 
-Sıradaki iş, DPI ve safe-zone ölçeklemesidir.
+Sıradaki iş, localization katmanıdır.
 
 Minimal Pawn kullanımı:
 

@@ -8,11 +8,21 @@ body
     pointer-events: none;
 }
 
+#safe-zone
+{
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    right: 0px;
+    bottom: 0px;
+    pointer-events: none;
+}
+
 #runtime-badge
 {
     position: absolute;
     top: 24dp;
-    right: 24dp;
+    right: 300dp;
     width: 228dp;
     padding: 11dp 14dp;
     background-color: #071014e8;

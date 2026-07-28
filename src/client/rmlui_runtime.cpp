@@ -3,11 +3,14 @@
 #include "client_log.hpp"
 #include "gta_ui_state.hpp"
 #include "openmp_plus/asset_store.hpp"
+#include "openmp_plus/ui_scaling.hpp"
 #include "openmp_plus/ui_visibility.hpp"
 #include "transport_module.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Input.h>
+#include <RmlUi/Core/Property.h>
 
 #include <algorithm>
 #include <array>
@@ -21,6 +24,7 @@ namespace
 constexpr std::string_view kContextName = "openmp-plus";
 constexpr std::string_view kDataModelName = "openmp_plus";
 constexpr int kMaxCursorShowAdjustments = 32;
+constexpr std::uint32_t kDefaultWindowDpi = 96;
 
 bool asyncKeyDown(int key)
 {
@@ -81,6 +85,46 @@ std::filesystem::path assetRoot(HMODULE module)
         effectiveModulePath(std::filesystem::path(path.data()));
     return modulePath.parent_path() / L"openmp-plus" / L"ui";
 }
+
+std::uint32_t queryWindowDpi(HWND window)
+{
+    using GetDpiForWindowFunction = UINT(WINAPI*)(HWND);
+    static const auto getDpiForWindow = reinterpret_cast<GetDpiForWindowFunction>(
+        GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+
+    if (window && getDpiForWindow)
+    {
+        const UINT dpi = getDpiForWindow(window);
+        if (dpi > 0)
+            return dpi;
+    }
+
+    HDC deviceContext = window ? GetDC(window) : nullptr;
+    if (!deviceContext)
+        return kDefaultWindowDpi;
+    const int dpi = GetDeviceCaps(deviceContext, LOGPIXELSX);
+    static_cast<void>(ReleaseDC(window, deviceContext));
+    return dpi > 0 ? static_cast<std::uint32_t>(dpi) : kDefaultWindowDpi;
+}
+
+UiViewportInput viewportInput(const D3D9RenderBackend::FrameContext& frame)
+{
+    UiViewportInput input{.backBufferWidth = frame.width,
+                          .backBufferHeight = frame.height,
+                          .windowDpi = queryWindowDpi(frame.window)};
+    RECT client{};
+    if (frame.window && GetClientRect(frame.window, &client))
+    {
+        const int width = client.right - client.left;
+        const int height = client.bottom - client.top;
+        if (width > 0 && height > 0)
+        {
+            input.clientWidth = static_cast<std::uint32_t>(width);
+            input.clientHeight = static_cast<std::uint32_t>(height);
+        }
+    }
+    return input;
+}
 } // namespace
 
 RmlUiRuntime::RmlUiRuntime(D3D9RenderBackend& renderBackend,
@@ -114,6 +158,13 @@ bool RmlUiRuntime::start()
     modelUpdates_.store(0);
     eventsQueued_.store(0);
     eventsRejected_.store(0);
+    densityIndependentPixelRatio_.store(1.0F);
+    safeLeft_.store(0);
+    safeTop_.store(0);
+    safeRight_.store(0);
+    safeBottom_.store(0);
+    viewportLayout_ = {};
+    viewportLayoutApplied_ = false;
     if (fileInterface_.root().empty())
     {
         active_.store(false);
@@ -156,7 +207,12 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
             .drawCalls = renderer_.drawCalls(),
             .modelUpdates = modelUpdates_.load(),
             .eventsQueued = eventsQueued_.load(),
-            .eventsRejected = eventsRejected_.load()};
+            .eventsRejected = eventsRejected_.load(),
+            .densityIndependentPixelRatio = densityIndependentPixelRatio_.load(),
+            .safeLeft = safeLeft_.load(),
+            .safeTop = safeTop_.load(),
+            .safeRight = safeRight_.load(),
+            .safeBottom = safeBottom_.load()};
 }
 
 bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
@@ -189,12 +245,23 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
         return false;
     }
 
-    if (!initializeDataModel())
+    const auto releaseContext = [this]()
     {
-        ClientLog::instance().write("RmlUi openmp_plus data model creation failed.");
+        safeZoneElement_ = nullptr;
+        foundationDocument_ = nullptr;
+        if (dataModelBound_.load() && context_)
+            static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
+        dataModelHandle_ = {};
+        dataModelBound_.store(false);
         static_cast<void>(Rml::RemoveContext(Rml::String(kContextName)));
         context_ = nullptr;
         Rml::Shutdown();
+    };
+
+    if (!initializeDataModel())
+    {
+        ClientLog::instance().write("RmlUi openmp_plus data model creation failed.");
+        releaseContext();
         return false;
     }
 
@@ -202,12 +269,19 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
     if (!foundationDocument_)
     {
         ClientLog::instance().write("RmlUi foundation document could not be loaded.");
-        static_cast<void>(Rml::RemoveContext(Rml::String(kContextName)));
-        context_ = nullptr;
-        Rml::Shutdown();
+        releaseContext();
         return false;
     }
 
+    safeZoneElement_ = foundationDocument_->GetElementById("safe-zone");
+    if (!safeZoneElement_)
+    {
+        ClientLog::instance().write("RmlUi foundation document is missing its safe-zone root.");
+        releaseContext();
+        return false;
+    }
+
+    updateViewportLayout(frame);
     initialized_.store(true);
     documentLoaded_.store(true);
 
@@ -264,6 +338,7 @@ void RmlUiRuntime::shutdown() noexcept
     releaseModalInput();
     if (initialized_.load())
     {
+        safeZoneElement_ = nullptr;
         foundationDocument_ = nullptr;
         if (dataModelBound_.load() && context_)
             static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
@@ -280,6 +355,13 @@ void RmlUiRuntime::shutdown() noexcept
     visible_.store(false);
     visibilityLogged_.store(false);
     targetModel_ = {};
+    viewportLayout_ = {};
+    viewportLayoutApplied_ = false;
+    densityIndependentPixelRatio_.store(1.0F);
+    safeLeft_.store(0);
+    safeTop_.store(0);
+    safeRight_.store(0);
+    safeBottom_.store(0);
     systemInterface_.setWindow(nullptr);
 }
 
@@ -325,6 +407,7 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
     renderer_.setDevice(frame.device);
     systemInterface_.setWindow(frame.window);
     context_->SetDimensions({static_cast<int>(frame.width), static_cast<int>(frame.height)});
+    updateViewportLayout(frame);
     processModalInput(frame, shouldShow && targetModel_.menuOpen);
     static_cast<void>(context_->Update());
     if (!shouldShow)
@@ -339,6 +422,46 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
 
     if (renderer_.drawCalls() > 0 && !firstGeometryLogged_.exchange(true))
         ClientLog::instance().write("RmlUi rendered its first D3D9 geometry batch.");
+}
+
+void RmlUiRuntime::updateViewportLayout(const D3D9RenderBackend::FrameContext& frame)
+{
+    if (!context_ || !safeZoneElement_)
+        return;
+
+    const UiViewportInput input = viewportInput(frame);
+    const UiViewportLayout layout = calculateUiViewportLayout(input);
+    if (viewportLayoutApplied_ && layout == viewportLayout_)
+        return;
+
+    context_->SetDensityIndependentPixelRatio(layout.densityIndependentPixelRatio);
+    static_cast<void>(safeZoneElement_->SetProperty(
+        Rml::PropertyId::Left, Rml::Property(static_cast<float>(layout.safeLeft), Rml::Unit::PX)));
+    static_cast<void>(safeZoneElement_->SetProperty(
+        Rml::PropertyId::Top, Rml::Property(static_cast<float>(layout.safeTop), Rml::Unit::PX)));
+    static_cast<void>(safeZoneElement_->SetProperty(
+        Rml::PropertyId::Right,
+        Rml::Property(static_cast<float>(layout.safeRight), Rml::Unit::PX)));
+    static_cast<void>(safeZoneElement_->SetProperty(
+        Rml::PropertyId::Bottom,
+        Rml::Property(static_cast<float>(layout.safeBottom), Rml::Unit::PX)));
+
+    viewportLayout_ = layout;
+    viewportLayoutApplied_ = true;
+    densityIndependentPixelRatio_.store(layout.densityIndependentPixelRatio);
+    safeLeft_.store(layout.safeLeft);
+    safeTop_.store(layout.safeTop);
+    safeRight_.store(layout.safeRight);
+    safeBottom_.store(layout.safeBottom);
+
+    std::ostringstream message;
+    message << "RmlUi viewport layout: backbuffer=" << input.backBufferWidth << 'x'
+            << input.backBufferHeight << " client=" << input.clientWidth << 'x'
+            << input.clientHeight << " dpi=" << input.windowDpi
+            << " dpRatio=" << layout.densityIndependentPixelRatio << " safe="
+            << layout.safeLeft << ',' << layout.safeTop << ',' << layout.safeRight << ','
+            << layout.safeBottom << '.';
+    ClientLog::instance().write(message.str());
 }
 
 void RmlUiRuntime::handleTargetSelection(const Rml::VariantList& arguments)

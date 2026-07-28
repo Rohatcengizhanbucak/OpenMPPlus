@@ -59,7 +59,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 - [x] Data model binding
 - [x] Event bridge
 - [x] Modal input ownership ve GTA kontrol izolasyonu
-- [ ] DPI ve safe-zone ölçekleme
+- [x] DPI ve safe-zone ölçekleme
 - [ ] Localization
 - [ ] Geliştirme debugger'ı
 
@@ -143,6 +143,17 @@ modal gerçekten açıkken izin verilir.
 turkuaz arka plan, belirgin çerçeve ve parlak index rozeti kullanır. Normal durumda
 aynı kalınlıkta saydam çerçeve bulunduğu için hover geçişi yerleşimi oynatmaz;
 disabled seçenekler bu efekti almaz.
+
+0.4.11 ilerlemesi: Runtime GTA sürecinin DPI farkındalık modunu değiştirmeden
+pencere DPI değerini ve backbuffer/client oranını okur. RmlUi DP oranı bu iki
+ölçeğin güvenli büyüğünden üretilir ve aşırı değerler sınırlandırılır. Document
+içindeki tek `safe-zone` kökü kısa kenar overscan payını ve 16:9'dan geniş
+backbuffer'larda merkezlenmiş yatay koruma alanını kullanır. Hesaplama saf core
+fonksiyonu olarak 1080p, yüksek DPI, DPI virtualization, ultrawide ve uç oran
+testleriyle doğrulanır. Top-right diagnostic badge GTA silah/para HUD alanını
+ayrıca rezerve eder. Canlı 1920x1080 / 120 DPI oturumu `dpRatio=1.25` ve
+`safe=27,27,27,27` üretti; rozet GTA HUD alanından ayrıldı, target modalı SA-MP
+cursor mode 2 sahipliğini korudu ve kapanışta mode 0'a temiz biçimde döndü.
 
 ## 0.5 — Server-authoritative UI
 

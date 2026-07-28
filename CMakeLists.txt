@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.10
+    VERSION 0.4.11
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -55,6 +55,7 @@ add_library(openmp_plus_core STATIC
     src/core/target_controller.cpp
     src/core/target_ui_model.cpp
     src/core/target_registry.cpp
+    src/core/ui_scaling.cpp
 )
 target_include_directories(openmp_plus_core PUBLIC include)
 target_link_libraries(openmp_plus_core PUBLIC openmp_plus_protocol)
@@ -228,6 +229,7 @@ if(BUILD_TESTING)
         tests/target_controller_tests.cpp
         tests/target_ui_model_tests.cpp
         tests/target_registry_tests.cpp
+        tests/ui_scaling_tests.cpp
         tests/ui_visibility_tests.cpp
         tests/test_main.cpp
     )

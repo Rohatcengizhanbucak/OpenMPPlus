@@ -3,6 +3,7 @@
 #include "d3d9_render_backend.hpp"
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_ui_model.hpp"
+#include "openmp_plus/ui_scaling.hpp"
 #include "rmlui_d3d9_renderer.hpp"
 #include "rmlui_interfaces.hpp"
 #include "samp_cursor_bridge.hpp"
@@ -20,6 +21,7 @@
 namespace Rml
 {
 class Context;
+class Element;
 class ElementDocument;
 } // namespace Rml
 
@@ -42,6 +44,11 @@ class RmlUiRuntime final : public Module
         std::uint64_t modelUpdates{};
         std::uint64_t eventsQueued{};
         std::uint64_t eventsRejected{};
+        float densityIndependentPixelRatio{1.0F};
+        std::uint32_t safeLeft{};
+        std::uint32_t safeTop{};
+        std::uint32_t safeRight{};
+        std::uint32_t safeBottom{};
     };
 
     RmlUiRuntime(D3D9RenderBackend& renderBackend, TransportModule& transport, HMODULE module);
@@ -63,6 +70,7 @@ class RmlUiRuntime final : public Module
     void onDeviceReset(IDirect3DDevice9& device);
     void updateVisibility(bool visible);
     void synchronizeDataModel();
+    void updateViewportLayout(const D3D9RenderBackend::FrameContext& frame);
     void handleTargetSelection(const Rml::VariantList& arguments);
     void processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled);
     void activateModalInput(const D3D9RenderBackend::FrameContext& frame);
@@ -77,7 +85,9 @@ class RmlUiRuntime final : public Module
     mutable std::mutex mutex_;
     Rml::Context* context_{};
     Rml::ElementDocument* foundationDocument_{};
+    Rml::Element* safeZoneElement_{};
     Rml::DataModelHandle dataModelHandle_;
+    UiViewportLayout viewportLayout_;
     TargetUiModel targetModel_;
     std::string runtimeStatus_{"Data model online"};
     std::atomic_bool active_{false};
@@ -92,6 +102,12 @@ class RmlUiRuntime final : public Module
     std::atomic_uint64_t modelUpdates_{};
     std::atomic_uint64_t eventsQueued_{};
     std::atomic_uint64_t eventsRejected_{};
+    std::atomic<float> densityIndependentPixelRatio_{1.0F};
+    std::atomic_uint32_t safeLeft_{};
+    std::atomic_uint32_t safeTop_{};
+    std::atomic_uint32_t safeRight_{};
+    std::atomic_uint32_t safeBottom_{};
+    bool viewportLayoutApplied_{};
     bool modalInputActive_{};
     bool leftMouseDown_{};
     int mouseX_{};

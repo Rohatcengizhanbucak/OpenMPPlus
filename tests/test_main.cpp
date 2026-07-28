@@ -14,6 +14,7 @@ void runSessionRegistryTests();
 void runTargetControllerTests();
 void runTargetUiModelTests();
 void runTargetRegistryTests();
+void runUiScalingTests();
 void runUiVisibilityTests();
 
 int main()
@@ -31,6 +32,7 @@ int main()
         runTargetUiModelTests();
         runInputManagerTests();
         runRuntimeTests();
+        runUiScalingTests();
         runUiVisibilityTests();
         std::cout << "OpenMP+ tests passed.\n";
         return 0;

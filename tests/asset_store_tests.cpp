@@ -15,11 +15,11 @@ void runAssetStoreTests()
 
     const auto document = store.resolve("ui/foundation.rml");
     OMP_REQUIRE(document.has_value());
-    OMP_REQUIRE(*document == (root / "ui" / "foundation.rml").lexically_normal());
+    OMP_REQUIRE(*document == (store.root() / "ui" / "foundation.rml").lexically_normal());
 
     const auto normalized = store.resolve("ui/./theme.rcss");
     OMP_REQUIRE(normalized.has_value());
-    OMP_REQUIRE(*normalized == (root / "ui" / "theme.rcss").lexically_normal());
+    OMP_REQUIRE(*normalized == (store.root() / "ui" / "theme.rcss").lexically_normal());
 
     OMP_REQUIRE(!store.resolve("").has_value());
     OMP_REQUIRE(!store.resolve("../foundation.rml").has_value());

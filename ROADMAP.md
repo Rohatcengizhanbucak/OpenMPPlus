@@ -75,6 +75,10 @@ yanındaki `openmp-plus/ui` kökünden okunur. Yol çözümleyici mutlak yollar�
 üst-dizin geçişlerini ve bozuk girdileri reddeder. Pasif foundation document,
 aynı D3D9 state-block sözleşmesi içinde update/render edilir.
 
+0.4.2 düzeltmesi: Gameplay'in `2048x1024` ara render target'ı UI çiziminden
+çıkarıldı. RmlUi yalnız implicit swap-chain backbuffer'ı `1920x1080` aktifken
+çizilir; böylece gameplay ve ESC görünümünde overlay tek kopya kalır.
+
 ## 0.5 — Server-authoritative UI
 
 - [ ] Document session registry

@@ -25,6 +25,13 @@ callback'ini çalıştırır. Oyun `EndScene` üretmediyse `Present` içinde gü
 `BeginScene`/`EndScene` fallback'i kullanılır. Aynı present aralığında callback
 yalnızca bir kez çalışır.
 
+Gameplay sırasında kullanılan 2048 genişlikli ara surface'ler gerçek backbuffer
+değildir ve UI çizimi için reddedilir. Backend aktif render target'ın COM
+kimliğini implicit swap-chain backbuffer'ı ile karşılaştırır. `Present`
+fallback'i de yalnız backbuffer zaten aktifse çizim yapar; oyunun
+render-target veya depth-stencil bağlarını değiştirmez. Böylece overlay ara
+surface ile yeniden kompozitlenip üst üste binmez.
+
 Callback şu salt-okunur context'i alır:
 
 - mevcut D3D9 cihazı
@@ -80,7 +87,9 @@ maddeleridir.
 
 ## Doğrulama
 
-28 Temmuz 2026 tarihli `0.4.1` Release/Win32 build'i GTA SA 1.0 US üzerinde
+28 Temmuz 2026 tarihli `0.4.2` Release/Win32 build'i GTA SA 1.0 US üzerinde
 mevcut oyun cihazına bağlandı; `foundation.rml` yüklendi ve ilk D3D9 geometry
-batch'i çizildi. Aynı oturumda transport handshake'i `ready` durumuna geçti,
-oyun yanıt vermeye devam etti ve yeni CrashInfo kaydı oluşmadı.
+batch'i çizildi. Canlı log gameplay'in `2048x1024` ara target'ının reddedildiğini
+ve `1920x1080` backbuffer'ın kullanıldığını doğruladı. Gameplay ve ESC ekran
+yakalamalarında yalnız tek overlay kaldı. Aynı oturumda transport handshake'i
+`ready` durumuna geçti, oyun normal kapandı ve yeni CrashInfo kaydı oluşmadı.

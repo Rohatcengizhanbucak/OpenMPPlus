@@ -103,6 +103,62 @@ bool imageContainsRva(HMODULE module, std::uintptr_t rva, std::size_t size)
     const std::size_t imageSize = headers.OptionalHeader.SizeOfImage;
     return rva <= imageSize && size <= imageSize - rva;
 }
+
+struct RenderSurfaceState
+{
+    bool valid{};
+    bool backBufferActive{};
+    UINT targetWidth{};
+    UINT targetHeight{};
+    UINT backBufferWidth{};
+    UINT backBufferHeight{};
+};
+
+bool sameComObject(IUnknown& first, IUnknown& second)
+{
+    IUnknown* firstIdentity{};
+    IUnknown* secondIdentity{};
+    const HRESULT firstResult =
+        first.QueryInterface(__uuidof(IUnknown), reinterpret_cast<void**>(&firstIdentity));
+    const HRESULT secondResult =
+        second.QueryInterface(__uuidof(IUnknown), reinterpret_cast<void**>(&secondIdentity));
+    const bool same =
+        SUCCEEDED(firstResult) && SUCCEEDED(secondResult) && firstIdentity == secondIdentity;
+    if (firstIdentity)
+        firstIdentity->Release();
+    if (secondIdentity)
+        secondIdentity->Release();
+    return same;
+}
+
+RenderSurfaceState inspectRenderSurfaces(IDirect3DDevice9& device)
+{
+    IDirect3DSurface9* target{};
+    IDirect3DSurface9* backBuffer{};
+    RenderSurfaceState state;
+    if (FAILED(device.GetRenderTarget(0, &target)) || !target ||
+        FAILED(device.GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) || !backBuffer)
+    {
+        if (target)
+            target->Release();
+        if (backBuffer)
+            backBuffer->Release();
+        return state;
+    }
+
+    D3DSURFACE_DESC targetDescription{};
+    D3DSURFACE_DESC backBufferDescription{};
+    state.valid = SUCCEEDED(target->GetDesc(&targetDescription)) &&
+                  SUCCEEDED(backBuffer->GetDesc(&backBufferDescription));
+    state.backBufferActive = target == backBuffer || sameComObject(*target, *backBuffer);
+    state.targetWidth = targetDescription.Width;
+    state.targetHeight = targetDescription.Height;
+    state.backBufferWidth = backBufferDescription.Width;
+    state.backBufferHeight = backBufferDescription.Height;
+    target->Release();
+    backBuffer->Release();
+    return state;
+}
 } // namespace
 
 std::atomic<D3D9RenderBackend*> D3D9RenderBackend::activeInstance_{};
@@ -122,6 +178,9 @@ bool D3D9RenderBackend::start()
     if (active_.exchange(true))
         return true;
 
+    renderedSincePresent_.store(false);
+    firstOffscreenTargetLogged_.store(false);
+    offscreenTargetsSkipped_.store(0);
     try
     {
         worker_ = std::jthread([this](std::stop_token stopToken) { run(stopToken); });
@@ -162,7 +221,8 @@ D3D9RenderBackend::Snapshot D3D9RenderBackend::snapshot() const
             .width = width_.load(),
             .height = height_.load(),
             .frames = frames_.load(),
-            .resets = resets_.load()};
+            .resets = resets_.load(),
+            .offscreenTargetsSkipped = offscreenTargetsSkipped_.load()};
 }
 
 void D3D9RenderBackend::run(std::stop_token stopToken)
@@ -300,10 +360,30 @@ void D3D9RenderBackend::uninstall() noexcept
 
 void D3D9RenderBackend::dispatchFrame(IDirect3DDevice9& device)
 {
+    if (renderedSincePresent_.load())
+        return;
+
+    const RenderSurfaceState surfaces = inspectRenderSurfaces(device);
+    if (!surfaces.valid || !surfaces.backBufferActive)
+    {
+        offscreenTargetsSkipped_.fetch_add(1);
+        if (!firstOffscreenTargetLogged_.exchange(true))
+        {
+            std::ostringstream message;
+            message << "D3D9 ignored a non-backbuffer render target: active="
+                    << surfaces.targetWidth << 'x' << surfaces.targetHeight
+                    << " backbuffer=" << surfaces.backBufferWidth << 'x'
+                    << surfaces.backBufferHeight << '.';
+            ClientLog::instance().write(message.str());
+        }
+        return;
+    }
+
     if (renderedSincePresent_.exchange(true))
         return;
 
-    updateDeviceMetrics(device);
+    width_.store(surfaces.backBufferWidth);
+    height_.store(surfaces.backBufferHeight);
     const std::uint64_t frameIndex = frames_.fetch_add(1) + 1;
     if (!firstFrameLogged_.exchange(true))
         ClientLog::instance().write("D3D9 render backend observed its first frame.");
@@ -367,11 +447,25 @@ void D3D9RenderBackend::dispatchDeviceReset(IDirect3DDevice9& device)
 
 void D3D9RenderBackend::updateDeviceMetrics(IDirect3DDevice9& device)
 {
-    D3DVIEWPORT9 viewport{};
-    if (SUCCEEDED(device.GetViewport(&viewport)))
+    IDirect3DSurface9* backBuffer{};
+    D3DSURFACE_DESC description{};
+    if (SUCCEEDED(device.GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)) && backBuffer)
     {
-        width_.store(viewport.Width);
-        height_.store(viewport.Height);
+        if (SUCCEEDED(backBuffer->GetDesc(&description)))
+        {
+            width_.store(description.Width);
+            height_.store(description.Height);
+        }
+        backBuffer->Release();
+    }
+    else
+    {
+        D3DVIEWPORT9 viewport{};
+        if (SUCCEEDED(device.GetViewport(&viewport)))
+        {
+            width_.store(viewport.Width);
+            height_.store(viewport.Height);
+        }
     }
 
     D3DDEVICE_CREATION_PARAMETERS creation{};

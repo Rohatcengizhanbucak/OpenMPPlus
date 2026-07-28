@@ -42,6 +42,7 @@ class D3D9RenderBackend final : public Module
         std::uint32_t height{};
         std::uint64_t frames{};
         std::uint64_t resets{};
+        std::uint64_t offscreenTargetsSkipped{};
     };
 
     D3D9RenderBackend() = default;
@@ -96,11 +97,13 @@ class D3D9RenderBackend final : public Module
     std::atomic_bool attached_{false};
     std::atomic_bool renderedSincePresent_{false};
     std::atomic_bool firstFrameLogged_{false};
+    std::atomic_bool firstOffscreenTargetLogged_{false};
     std::atomic_bool callbackFailureLogged_{false};
     std::atomic_uint32_t width_{};
     std::atomic_uint32_t height_{};
     std::atomic_uint64_t frames_{};
     std::atomic_uint64_t resets_{};
+    std::atomic_uint64_t offscreenTargetsSkipped_{};
     std::atomic<HWND> window_{};
     mutable std::mutex callbackMutex_;
     Callbacks callbacks_;

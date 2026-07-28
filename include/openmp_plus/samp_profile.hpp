@@ -12,6 +12,7 @@ struct SampProfile
     std::uint32_t entryPoint{};
     std::uint32_t sampInfoOffset{};
     std::uint32_t rakClientOffset{};
+    std::uint32_t chatInputInfoOffset{};
 };
 
 [[nodiscard]] std::span<const SampProfile> supportedSampProfiles();

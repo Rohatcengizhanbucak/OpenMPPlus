@@ -29,6 +29,9 @@ void runSessionRegistryTests()
                 SessionRegistry::Validation::SessionMismatch);
     OMP_REQUIRE(registry.validate(9, session.id, 2, start + 20ms) ==
                 SessionRegistry::Validation::UnknownPeer);
+    OMP_REQUIRE(registry.nextOutboundSequence(7) == std::uint32_t{1});
+    OMP_REQUIRE(registry.nextOutboundSequence(7) == std::uint32_t{2});
+    OMP_REQUIRE(!registry.nextOutboundSequence(9).has_value());
 
     registry.expireOlderThan(1s, start + 2s);
     OMP_REQUIRE(!registry.isReady(7));

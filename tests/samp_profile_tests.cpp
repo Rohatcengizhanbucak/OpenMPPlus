@@ -16,5 +16,6 @@ void runSampProfileTests()
     OMP_REQUIRE(installedProfile->name == "SA-MP 0.3.DL-R1");
     OMP_REQUIRE(installedProfile->sampInfoOffset == 0x2ACA24);
     OMP_REQUIRE(installedProfile->rakClientOffset == 0x2C);
+    OMP_REQUIRE(installedProfile->chatInputInfoOffset == 0x2ACA14);
     OMP_REQUIRE(findSampProfile(0x123456) == nullptr);
 }

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -51,6 +51,8 @@ add_library(openmp_plus_core STATIC
     src/core/runtime.cpp
     src/core/samp_profile.cpp
     src/core/session_registry.cpp
+    src/core/target_controller.cpp
+    src/core/target_registry.cpp
 )
 target_include_directories(openmp_plus_core PUBLIC include)
 target_link_libraries(openmp_plus_core PUBLIC openmp_plus_protocol)
@@ -153,6 +155,8 @@ if(BUILD_TESTING)
         tests/runtime_tests.cpp
         tests/samp_profile_tests.cpp
         tests/session_registry_tests.cpp
+        tests/target_controller_tests.cpp
+        tests/target_registry_tests.cpp
         tests/test_main.cpp
     )
     target_include_directories(openmp_plus_tests PRIVATE include tests)

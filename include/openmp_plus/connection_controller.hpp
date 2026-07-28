@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 
 namespace omp_plus
@@ -14,6 +15,7 @@ class ConnectionController
 {
   public:
     using Clock = std::chrono::steady_clock;
+    using ApplicationHandler = std::function<void(const protocol::Frame&, Clock::time_point)>;
 
     enum class State
     {
@@ -61,6 +63,10 @@ class ConnectionController
     void start(Clock::time_point now = Clock::now());
     void tick(Clock::time_point now = Clock::now());
     void stop() noexcept;
+    void setApplicationHandler(ApplicationHandler handler);
+    [[nodiscard]] bool sendApplication(protocol::MessageType message,
+                                       std::span<const std::uint8_t> payload,
+                                       Clock::time_point now = Clock::now());
 
     [[nodiscard]] State state() const;
     [[nodiscard]] std::uint64_t sessionId() const;
@@ -82,12 +88,14 @@ class ConnectionController
     State state_{State::Stopped};
     Diagnostics diagnostics_;
     RateLimiter rateLimiter_;
+    ApplicationHandler applicationHandler_;
     std::uint64_t transportGeneration_{};
     std::uint64_t sessionId_{};
     std::uint64_t acceptedCapabilities_{};
     std::uint32_t nextSequence_{1};
     std::uint32_t nextRequestId_{1};
     std::uint32_t helloRequestId_{};
+    std::uint32_t lastServerSequence_{};
     Clock::duration heartbeatInterval_{std::chrono::seconds(5)};
     std::optional<Clock::time_point> lastHello_;
     std::optional<Clock::time_point> lastPing_;

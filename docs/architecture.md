@@ -85,9 +85,18 @@ Input engelleme global boolean değildir. Her talep:
 taşır. Lease zaman aşımına uğrarsa otomatik olarak temizlenir. Passive
 overlay'ler game-controls kaynağını talep etmez.
 
+## Target modeli
+
+Component target seçeneklerinin ve süresinin sahibidir. Her yayın rastgele
+context kimliği alır; istemciden dönen seçim session sequence, context, target,
+option ve timeout üzerinden doğrulanır. Başarılı seçim context'i tüketir.
+
+İstemcide passive prompt ile modal menü ayrı durumlardır. Yalnızca modal durum
+süreli input lease alır. Movement, chat, focus, ESC, timeout, disconnect ve
+shutdown aynı merkezi kapanış yolundan lease'i bırakır.
+
 ## Sıradaki aşamalar
 
-1. Target interaction dikey dilimi
-2. RmlUi render ve data model katmanı
-3. Pawn tarafında server-authoritative UI session'ları
-4. Signed manifest ve rollback destekli yayın zinciri
+1. RmlUi render ve data model katmanı
+2. Pawn tarafında server-authoritative UI session'ları
+3. Signed manifest ve rollback destekli yayın zinciri

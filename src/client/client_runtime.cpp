@@ -56,7 +56,7 @@ bool ClientRuntime::initialize()
 
     if (runtime_.moduleCount() == 0)
     {
-        auto transport = std::make_unique<TransportModule>();
+        auto transport = std::make_unique<TransportModule>(input_);
         transportModule_ = transport.get();
         if (!runtime_.add(std::move(transport)))
             return false;

@@ -33,15 +33,19 @@ ayrı socket açmaz ve yalnızca oyunun mevcut RakClient nesline bağlanır.
 
 ## 0.3 — Target vertical slice
 
-- [ ] Server-owned target context
-- [ ] Süreli option listesi
-- [ ] Prompt ve modal menu ayrımı
-- [ ] Movement, chat, focus ve ESC davranışları
-- [ ] Pawn callback
-- [ ] Bozuk/stale selection testleri
+- [x] Server-owned target context
+- [x] Süreli option listesi
+- [x] Prompt ve modal menu ayrımı
+- [x] Movement, chat, focus ve ESC davranışları
+- [x] Pawn callback
+- [x] Bozuk/stale selection testleri
 
 Çıkış kapısı: Hiçbir kapanış yolunda keyboard, mouse veya game-controls lease'i
 takılı kalmamalıdır.
+
+Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi movement, chat,
+focus, ESC, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
+Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
 
 ## 0.4 — UI runtime
 

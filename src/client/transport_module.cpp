@@ -7,6 +7,16 @@
 
 namespace omp_plus::client
 {
+namespace
+{
+bool keyDown(int key)
+{
+    return (GetAsyncKeyState(key) & 0x8000) != 0;
+}
+} // namespace
+
+TransportModule::TransportModule(InputManager& input) : target_(input) {}
+
 std::string_view TransportModule::name() const
 {
     return "client_transport";
@@ -47,6 +57,22 @@ void TransportModule::run(std::stop_token stopToken)
 {
     using namespace std::chrono_literals;
 
+    controller_.setApplicationHandler(
+        [this](const protocol::Frame& frame, ConnectionController::Clock::time_point now)
+        { handleApplicationFrame(frame, now); });
+    target_.setModeSender(
+        [this](const protocol::TargetMode& mode, TargetController::Clock::time_point now)
+        {
+            const std::vector<std::uint8_t> payload = protocol::encodeTargetMode(mode);
+            return controller_.sendApplication(protocol::MessageType::TargetMode, payload, now);
+        });
+    target_.setSelectionSender(
+        [this](const protocol::TargetSelection& selection, TargetController::Clock::time_point now)
+        {
+            const std::vector<std::uint8_t> payload = protocol::encodeTargetSelection(selection);
+            return controller_.sendApplication(protocol::MessageType::TargetSelect, payload, now);
+        });
+
     controller_.start();
     ConnectionController::State previousState = controller_.state();
     ClientLog::instance().write("Client transport worker started.");
@@ -61,11 +87,16 @@ void TransportModule::run(std::stop_token stopToken)
             message << "Connection state: " << toString(previousState) << " -> "
                     << toString(currentState) << '.';
             ClientLog::instance().write(message.str());
+            if (currentState != ConnectionController::State::Ready)
+                target_.clear();
             previousState = currentState;
         }
+        if (currentState == ConnectionController::State::Ready)
+            target_.tick(readTargetInput());
         std::this_thread::sleep_for(50ms);
     }
 
+    target_.clear();
     controller_.stop();
     const ConnectionController::Diagnostics& diagnostics = controller_.diagnostics();
     std::ostringstream message;
@@ -75,5 +106,52 @@ void TransportModule::run(std::stop_token stopToken)
             << " rejected=" << diagnostics.framesRejected << '.';
     ClientLog::instance().write(message.str());
     active_.store(false);
+}
+
+void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
+                                             ConnectionController::Clock::time_point now)
+{
+    if (frame.header.messageType == protocol::MessageType::TargetContext)
+    {
+        protocol::TargetContext context;
+        if (!protocol::decodeTargetContext(frame.payload, context) ||
+            !target_.applyContext(context, now))
+        {
+            ClientLog::instance().write("Rejected malformed target context.");
+            return;
+        }
+
+        std::ostringstream message;
+        message << "Target context received: target=" << context.targetId
+                << " options=" << context.options.size() << '.';
+        ClientLog::instance().write(message.str());
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::TargetClear)
+    {
+        std::uint64_t contextId{};
+        if (!protocol::decodeTargetClear(frame.payload, contextId))
+        {
+            ClientLog::instance().write("Rejected malformed target clear.");
+            return;
+        }
+        target_.applyClear(contextId, now);
+        ClientLog::instance().write("Target context cleared.");
+    }
+}
+
+TargetController::InputState TransportModule::readTargetInput() const
+{
+    const bool movement = keyDown('W') || keyDown('A') || keyDown('S') || keyDown('D') ||
+                          keyDown(VK_UP) || keyDown(VK_DOWN) || keyDown(VK_LEFT) ||
+                          keyDown(VK_RIGHT) || keyDown(VK_SPACE) || keyDown(VK_SHIFT) ||
+                          keyDown(VK_CONTROL);
+    return {.focused = Win32RakTransport::isGameFocused(),
+            .textInput = transport_.isTextInputActive(),
+            .alt = keyDown(VK_MENU),
+            .escape = keyDown(VK_ESCAPE),
+            .rightMouse = keyDown(VK_RBUTTON),
+            .movement = movement};
 }
 } // namespace omp_plus::client

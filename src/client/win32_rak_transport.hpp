@@ -24,6 +24,8 @@ class Win32RakTransport final : public IClientTransport
     [[nodiscard]] bool send(std::span<const std::uint8_t> frame) override;
     [[nodiscard]] bool receive(std::vector<std::uint8_t>& frame) override;
     void stop() noexcept override;
+    [[nodiscard]] bool isTextInputActive() const;
+    [[nodiscard]] static bool isGameFocused();
 
   private:
     struct PlayerId

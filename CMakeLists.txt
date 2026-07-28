@@ -1,0 +1,153 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(
+    OpenMPPlus
+    VERSION 0.1.0
+    DESCRIPTION "Native client extension platform for open.mp"
+    LANGUAGES CXX
+)
+
+include(CTest)
+include(FetchContent)
+
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.0)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
+
+option(OPENMP_PLUS_BUILD_CLIENT "Build the Win32 client library" ${WIN32})
+option(OPENMP_PLUS_BUILD_SERVER_COMPONENT "Build the open.mp server component" ON)
+option(OPENMP_PLUS_STRICT_WARNINGS "Treat project warnings as errors" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+function(openmp_plus_target_defaults target)
+    target_compile_features(${target} PUBLIC cxx_std_20)
+
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /Zc:preprocessor)
+        if(OPENMP_PLUS_STRICT_WARNINGS)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        if(OPENMP_PLUS_STRICT_WARNINGS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
+    endif()
+endfunction()
+
+add_library(openmp_plus_protocol STATIC
+    src/protocol/protocol.cpp
+)
+target_include_directories(openmp_plus_protocol PUBLIC include)
+openmp_plus_target_defaults(openmp_plus_protocol)
+
+add_library(openmp_plus_core STATIC
+    src/core/input_manager.cpp
+    src/core/runtime.cpp
+    src/core/session_registry.cpp
+)
+target_include_directories(openmp_plus_core PUBLIC include)
+target_link_libraries(openmp_plus_core PUBLIC openmp_plus_protocol)
+openmp_plus_target_defaults(openmp_plus_core)
+
+if(OPENMP_PLUS_BUILD_CLIENT)
+    if(NOT WIN32)
+        message(FATAL_ERROR "The client library currently supports Windows only.")
+    endif()
+
+    add_library(openmp_plus_client SHARED
+        src/client/client_runtime.cpp
+        src/client/dllmain.cpp
+    )
+    target_include_directories(openmp_plus_client PRIVATE include src/client)
+    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core)
+    target_compile_definitions(openmp_plus_client PRIVATE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+        OPENMP_PLUS_CLIENT_EXPORTS
+    )
+    set_target_properties(openmp_plus_client PROPERTIES
+        OUTPUT_NAME "openmp-plus"
+        PREFIX ""
+        SUFFIX ".asi"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dist/client"
+    )
+    openmp_plus_target_defaults(openmp_plus_client)
+endif()
+
+if(OPENMP_PLUS_BUILD_SERVER_COMPONENT)
+    FetchContent_Declare(
+        openmp_sdk
+        GIT_REPOSITORY https://github.com/openmultiplayer/open.mp-sdk.git
+        GIT_TAG 473b732b2de159773b2e2908fd11aa99f07db284
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(openmp_sdk)
+
+    FetchContent_Declare(
+        openmp_network
+        GIT_REPOSITORY https://github.com/openmultiplayer/open.mp-network.git
+        GIT_TAG f223fbd90e414f6c35f1d20cf916314ea5dcff6f
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(openmp_network)
+
+    FetchContent_Declare(
+        pawn_compiler_headers
+        GIT_REPOSITORY https://github.com/pawn-lang/compiler.git
+        GIT_TAG 134ad7a836c581546665340aedb59efd4636e269
+        GIT_SHALLOW FALSE
+        SOURCE_SUBDIR openmp-plus-header-only
+    )
+    FetchContent_MakeAvailable(pawn_compiler_headers)
+
+    add_library(openmp_plus_component SHARED
+        src/server/component.cpp
+        src/server/entry.cpp
+        src/server/pawn_bridge.cpp
+    )
+    target_include_directories(openmp_plus_component PRIVATE
+        include
+        src/server
+        "${pawn_compiler_headers_SOURCE_DIR}/source"
+    )
+    target_link_libraries(openmp_plus_component PRIVATE
+        openmp_plus_core
+        OMP-SDK
+        OMP-Network
+    )
+    target_compile_definitions(openmp_plus_component PRIVATE
+        HAVE_STDINT_H=1
+        PAWN_CELL_SIZE=32
+    )
+    set_target_properties(openmp_plus_component PROPERTIES
+        OUTPUT_NAME "openmp-plus"
+        PREFIX ""
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dist/server/components"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dist/server/components"
+    )
+    if(MSVC)
+        target_compile_options(openmp_plus_component PRIVATE
+            /external:anglebrackets
+            /external:W0
+        )
+    endif()
+    openmp_plus_target_defaults(openmp_plus_component)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(openmp_plus_tests
+        tests/input_manager_tests.cpp
+        tests/protocol_tests.cpp
+        tests/runtime_tests.cpp
+        tests/session_registry_tests.cpp
+        tests/test_main.cpp
+    )
+    target_include_directories(openmp_plus_tests PRIVATE include tests)
+    target_link_libraries(openmp_plus_tests PRIVATE openmp_plus_core)
+    openmp_plus_target_defaults(openmp_plus_tests)
+    add_test(NAME openmp_plus_tests COMMAND openmp_plus_tests)
+endif()

@@ -1,0 +1,83 @@
+# OpenMP+ yol haritası
+
+## 0.1 — Foundation
+
+- [x] CMake tabanlı Win32 build
+- [x] Sürümlü binary frame
+- [x] HELLO/WELCOME/PING/PONG akışı
+- [x] Server-owned session
+- [x] Sequence ve replay kontrolü
+- [x] Timeout'lu input lease sistemi
+- [x] Modül yaşam döngüsü ve rollback
+- [x] Minimal ASI ve open.mp component
+- [x] Pawn readiness API'si
+- [x] Otomatik testler
+
+Çıkış kapısı: Debug ve Release build, core testleri ve gerçek open.mp component
+yükleme testi başarılı olmalıdır.
+
+## 0.2 — Client transport
+
+- [ ] Desteklenen GTA/open.mp sürüm matrisi
+- [ ] Game adapter ve adres çözümleme
+- [ ] Mevcut oyun bağlantısına RPC adapter'ı
+- [ ] Reconnect ve heartbeat
+- [ ] Paket başına rate limit
+- [ ] Network diagnostics
+
+Çıkış kapısı: Yüz ardışık connect/disconnect döngüsünde stale session veya
+ikinci ağ bağlantısı oluşmamalıdır.
+
+## 0.3 — Target vertical slice
+
+- [ ] Server-owned target context
+- [ ] Süreli option listesi
+- [ ] Prompt ve modal menu ayrımı
+- [ ] Movement, chat, focus ve ESC davranışları
+- [ ] Pawn callback
+- [ ] Bozuk/stale selection testleri
+
+Çıkış kapısı: Hiçbir kapanış yolunda keyboard, mouse veya game-controls lease'i
+takılı kalmamalıdır.
+
+## 0.4 — UI runtime
+
+- [ ] D3D9 render backend
+- [ ] RmlUi context ve asset katmanı
+- [ ] Data model binding
+- [ ] Event bridge
+- [ ] DPI ve safe-zone ölçekleme
+- [ ] Localization
+- [ ] Geliştirme debugger'ı
+
+Çıkış kapısı: Aynı runtime passive HUD, toast ve modal document üretebilmelidir.
+
+## 0.5 — Server-authoritative UI
+
+- [ ] Document session registry
+- [ ] Allowed action/slot sözleşmesi
+- [ ] Request expiration
+- [ ] Inventory/storage örneği
+- [ ] Payload fuzz testleri
+
+Çıkış kapısı: İstemci, açılmamış document veya izin verilmemiş action için Pawn
+callback'i tetikleyememelidir.
+
+## 0.6 — Release platform
+
+- [ ] Signed manifest
+- [ ] Stable ve canary kanalları
+- [ ] Atomic update ve rollback
+- [ ] Component/client uyumluluk tablosu
+- [ ] Source, storage ve live hash doğrulaması
+
+Çıkış kapısı: Eksik veya geçersiz imzalı paket kurulmadan reddedilmelidir.
+
+## 1.0 — Stable platform
+
+- [ ] Kararlı Pawn API
+- [ ] Geriye uyumluluk politikası
+- [ ] Target, UI ve Vehicle modülleri
+- [ ] Crash diagnostics
+- [ ] Sürüm yükseltme rehberi
+- [ ] Tam entegrasyon test paketi

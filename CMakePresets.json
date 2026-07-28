@@ -1,0 +1,77 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-x86",
+      "displayName": "Windows x86",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/out/build/windows-x86",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug;RelWithDebInfo;Release",
+        "BUILD_TESTING": "ON",
+        "OPENMP_PLUS_BUILD_CLIENT": "ON",
+        "OPENMP_PLUS_BUILD_SERVER_COMPONENT": "ON"
+      }
+    },
+    {
+      "name": "portable-tests",
+      "displayName": "Portable core tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/portable-tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTING": "ON",
+        "OPENMP_PLUS_BUILD_CLIENT": "OFF",
+        "OPENMP_PLUS_BUILD_SERVER_COMPONENT": "OFF",
+        "OPENMP_PLUS_STRICT_WARNINGS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-x86-debug",
+      "configurePreset": "windows-x86",
+      "configuration": "Debug"
+    },
+    {
+      "name": "windows-x86-release",
+      "configurePreset": "windows-x86",
+      "configuration": "Release"
+    },
+    {
+      "name": "portable-tests",
+      "configurePreset": "portable-tests"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-x86-debug",
+      "configurePreset": "windows-x86",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-x86-release",
+      "configurePreset": "windows-x86",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "portable-tests",
+      "configurePreset": "portable-tests",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

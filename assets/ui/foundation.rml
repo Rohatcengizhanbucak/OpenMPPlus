@@ -3,10 +3,30 @@
         <title>OpenMP+ UI Runtime</title>
         <link type="text/rcss" href="theme.rcss"/>
     </head>
-    <body>
+    <body data-model="openmp_plus">
         <div id="runtime-badge">
             <div class="title">OpenMP+</div>
-            <div class="detail">RmlUi runtime ready</div>
+            <div class="detail">{{runtime_status}}</div>
+        </div>
+
+        <div id="target-prompt"
+             data-if="target_active &amp;&amp; target_prompt_visible &amp;&amp; !target_menu_open">
+            <div class="target-title">{{target_title}}</div>
+            <div class="target-action" data-if="target_primary_action != ''">
+                <span class="target-key">ALT</span>
+                {{target_primary_action}}
+            </div>
+        </div>
+
+        <div id="target-menu" data-if="target_active &amp;&amp; target_menu_open">
+            <div class="target-title">{{target_title}}</div>
+            <div class="target-option"
+                 data-for="option : target_options"
+                 data-class-disabled="!option.enabled">
+                <span class="target-index">{{it_index + 1}}</span>
+                {{option.label}}
+            </div>
+            <div class="target-footer">ESC or movement to close</div>
         </div>
     </body>
 </rml>

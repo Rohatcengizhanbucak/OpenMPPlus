@@ -2,11 +2,13 @@
 
 #include "d3d9_render_backend.hpp"
 #include "openmp_plus/runtime.hpp"
+#include "openmp_plus/target_ui_model.hpp"
 #include "rmlui_d3d9_renderer.hpp"
 #include "rmlui_interfaces.hpp"
 
 #include <Windows.h>
 
+#include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/Types.h>
 
 #include <atomic>
@@ -32,9 +34,11 @@ class RmlUiRuntime final : public Module
         bool active{};
         bool initialized{};
         bool documentLoaded{};
+        bool dataModelBound{};
         bool visible{};
         std::uint64_t frames{};
         std::uint64_t drawCalls{};
+        std::uint64_t modelUpdates{};
     };
 
     RmlUiRuntime(D3D9RenderBackend& renderBackend, TransportModule& transport, HMODULE module);
@@ -49,11 +53,13 @@ class RmlUiRuntime final : public Module
 
   private:
     [[nodiscard]] bool initialize(const D3D9RenderBackend::FrameContext& frame);
+    [[nodiscard]] bool initializeDataModel();
     void shutdown() noexcept;
     void onFrame(const D3D9RenderBackend::FrameContext& frame);
     void onDeviceLost(IDirect3DDevice9& device);
     void onDeviceReset(IDirect3DDevice9& device);
     void updateVisibility(bool visible);
+    void synchronizeDataModel();
 
     D3D9RenderBackend& renderBackend_;
     TransportModule& transport_;
@@ -63,13 +69,18 @@ class RmlUiRuntime final : public Module
     mutable std::mutex mutex_;
     Rml::Context* context_{};
     Rml::ElementDocument* foundationDocument_{};
+    Rml::DataModelHandle dataModelHandle_;
+    TargetUiModel targetModel_;
+    std::string runtimeStatus_{"Data model online"};
     std::atomic_bool active_{false};
     std::atomic_bool initialized_{false};
     std::atomic_bool documentLoaded_{false};
+    std::atomic_bool dataModelBound_{false};
     std::atomic_bool visible_{false};
     std::atomic_bool visibilityLogged_{false};
     std::atomic_bool failed_{false};
     std::atomic_bool firstGeometryLogged_{false};
     std::atomic_uint64_t frames_{};
+    std::atomic_uint64_t modelUpdates_{};
 };
 } // namespace omp_plus::client

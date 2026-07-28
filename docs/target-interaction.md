@@ -40,8 +40,9 @@ dolması, disconnect ve runtime kapanışı lease'i bırakır.
 
 `OMPPLUS_TARGET_FLAG_DIRECT_SELECT` kullanılırsa ALT ilk etkin seçeneği doğrudan
 gönderir; modal lease oluşmaz. Bu yol 0.3 sürümünde render katmanından bağımsız
-uçtan uca test edilebilir. D3D9/RmlUi görsel prompt ve menü 0.4 aşamasında aynı
-durum makinesinin snapshot'ını kullanacaktır.
+uçtan uca test edilebilir. 0.4.4 itibarıyla D3D9/RmlUi görsel prompt ve salt-okunur
+menü aynı durum makinesinin thread-safe snapshot'ını `openmp_plus` data model'i
+üzerinden kullanır. UI event callback'leri sonraki Event Bridge adımında bağlanır.
 
 ## Pawn yüzeyi
 

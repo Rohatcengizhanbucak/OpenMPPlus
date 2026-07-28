@@ -17,6 +17,7 @@ namespace omp_plus::client
 namespace
 {
 constexpr std::string_view kContextName = "openmp-plus";
+constexpr std::string_view kDataModelName = "openmp_plus";
 
 std::filesystem::path assetRoot(HMODULE module)
 {
@@ -57,6 +58,7 @@ bool RmlUiRuntime::start()
     visible_.store(false);
     visibilityLogged_.store(false);
     frames_.store(0);
+    modelUpdates_.store(0);
     if (fileInterface_.root().empty())
     {
         active_.store(false);
@@ -93,9 +95,11 @@ RmlUiRuntime::Snapshot RmlUiRuntime::snapshot() const
     return {.active = active_.load(),
             .initialized = initialized_.load(),
             .documentLoaded = documentLoaded_.load(),
+            .dataModelBound = dataModelBound_.load(),
             .visible = visible_.load(),
             .frames = frames_.load(),
-            .drawCalls = renderer_.drawCalls()};
+            .drawCalls = renderer_.drawCalls(),
+            .modelUpdates = modelUpdates_.load()};
 }
 
 bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
@@ -127,6 +131,15 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
         return false;
     }
 
+    if (!initializeDataModel())
+    {
+        ClientLog::instance().write("RmlUi openmp_plus data model creation failed.");
+        static_cast<void>(Rml::RemoveContext(Rml::String(kContextName)));
+        context_ = nullptr;
+        Rml::Shutdown();
+        return false;
+    }
+
     foundationDocument_ = context_->LoadDocument("foundation.rml");
     if (!foundationDocument_)
     {
@@ -147,11 +160,46 @@ bool RmlUiRuntime::initialize(const D3D9RenderBackend::FrameContext& frame)
     return true;
 }
 
+bool RmlUiRuntime::initializeDataModel()
+{
+    Rml::DataModelConstructor constructor =
+        context_->CreateDataModel(Rml::String(kDataModelName));
+    if (!constructor)
+        return false;
+
+    auto option = constructor.RegisterStruct<TargetUiOption>();
+    if (!option || !option.RegisterMember("id", &TargetUiOption::id) ||
+        !option.RegisterMember("enabled", &TargetUiOption::enabled) ||
+        !option.RegisterMember("label", &TargetUiOption::label) ||
+        !constructor.RegisterArray<std::vector<TargetUiOption>>() ||
+        !constructor.Bind("runtime_status", &runtimeStatus_) ||
+        !constructor.Bind("target_active", &targetModel_.active) ||
+        !constructor.Bind("target_menu_open", &targetModel_.menuOpen) ||
+        !constructor.Bind("target_prompt_visible", &targetModel_.promptVisible) ||
+        !constructor.Bind("target_context_id", &targetModel_.contextId) ||
+        !constructor.Bind("target_id", &targetModel_.targetId) ||
+        !constructor.Bind("target_title", &targetModel_.title) ||
+        !constructor.Bind("target_primary_action", &targetModel_.primaryAction) ||
+        !constructor.Bind("target_options", &targetModel_.options))
+    {
+        static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
+        return false;
+    }
+
+    dataModelHandle_ = constructor.GetModelHandle();
+    dataModelBound_.store(true);
+    ClientLog::instance().write("RmlUi openmp_plus data model bound.");
+    return true;
+}
+
 void RmlUiRuntime::shutdown() noexcept
 {
     if (initialized_.load())
     {
         foundationDocument_ = nullptr;
+        if (dataModelBound_.load() && context_)
+            static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
+        dataModelHandle_ = {};
         context_ = nullptr;
         static_cast<void>(Rml::RemoveContext(Rml::String(kContextName)));
         Rml::Shutdown();
@@ -160,8 +208,10 @@ void RmlUiRuntime::shutdown() noexcept
 
     initialized_.store(false);
     documentLoaded_.store(false);
+    dataModelBound_.store(false);
     visible_.store(false);
     visibilityLogged_.store(false);
+    targetModel_ = {};
 }
 
 void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
@@ -202,6 +252,7 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
         visibilityLogged_.store(true);
     }
 
+    synchronizeDataModel();
     renderer_.setDevice(frame.device);
     context_->SetDimensions({static_cast<int>(frame.width), static_cast<int>(frame.height)});
     static_cast<void>(context_->Update());
@@ -217,6 +268,39 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
 
     if (renderer_.drawCalls() > 0 && !firstGeometryLogged_.exchange(true))
         ClientLog::instance().write("RmlUi rendered its first D3D9 geometry batch.");
+}
+
+void RmlUiRuntime::synchronizeDataModel()
+{
+    TargetUiModel next = makeTargetUiModel(transport_.targetSnapshot());
+    if (next == targetModel_)
+        return;
+
+    const auto update = [this]<typename Value>(std::string_view name,
+                                               Value& current,
+                                               Value& incoming)
+    {
+        if (current == incoming)
+            return;
+        current = std::move(incoming);
+        dataModelHandle_.DirtyVariable(Rml::String(name));
+    };
+
+    update("target_active", targetModel_.active, next.active);
+    update("target_menu_open", targetModel_.menuOpen, next.menuOpen);
+    update("target_prompt_visible", targetModel_.promptVisible, next.promptVisible);
+    update("target_context_id", targetModel_.contextId, next.contextId);
+    update("target_id", targetModel_.targetId, next.targetId);
+    update("target_title", targetModel_.title, next.title);
+    update("target_primary_action", targetModel_.primaryAction, next.primaryAction);
+    update("target_options", targetModel_.options, next.options);
+    modelUpdates_.fetch_add(1);
+
+    std::ostringstream message;
+    message << "RmlUi target model updated: active=" << targetModel_.active
+            << " menu=" << targetModel_.menuOpen << " target=" << targetModel_.targetId
+            << " options=" << targetModel_.options.size() << '.';
+    ClientLog::instance().write(message.str());
 }
 
 void RmlUiRuntime::updateVisibility(bool visible)

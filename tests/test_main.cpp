@@ -12,6 +12,7 @@ void runRuntimeTests();
 void runSampProfileTests();
 void runSessionRegistryTests();
 void runTargetControllerTests();
+void runTargetUiModelTests();
 void runTargetRegistryTests();
 void runUiVisibilityTests();
 
@@ -27,6 +28,7 @@ int main()
         runConnectionControllerTests();
         runTargetRegistryTests();
         runTargetControllerTests();
+        runTargetUiModelTests();
         runInputManagerTests();
         runRuntimeTests();
         runUiVisibilityTests();

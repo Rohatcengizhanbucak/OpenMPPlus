@@ -67,6 +67,24 @@ Renderer, RmlUi'nin premultiplied-alpha sözleşmesini `ONE / INV_SRC_ALPHA`
 blend ile uygular. Geometry, scissor, üretilen font texture'ları ve sıkıştırmasız
 24/32-bit TGA assetleri desteklenir.
 
+## Data model binding
+
+`openmp_plus` adlı RmlUi data model'i document yüklenmeden önce oluşturulur.
+Model runtime durumu ile server-owned target snapshot'ının active, prompt/menu,
+context/target kimliği, başlık, birincil aksiyon ve seçenek dizisi alanlarını
+bağlar. `TargetUiOption` struct ve seçenek array tipi RmlUi type register'a açıkça
+kaydedilir.
+
+Transport worker `TargetController` durumunu yalnız kendi thread'inde değiştirir
+ve her anlamlı geçişten sonra kilitli, kopyalanabilir bir snapshot yayınlar.
+Render thread bu kopyayı `TargetUiModel` değerine dönüştürür; yalnız değişen
+alanları `DirtyVariable` ile işaretler. Böylece RmlUi hiçbir zaman worker-owned
+controller belleğine doğrudan erişmez.
+
+`foundation.rml` modelden passive ALT prompt'u ve menu açıkken salt-okunur seçenek
+listesi üretir. Bu aşamada UI event callback'i bağlanmaz; seçim ve diğer aksiyonlar
+roadmap'teki Event Bridge maddesinde server-authoritative mesajlara bağlanacaktır.
+
 ## Görünürlük kapısı
 
 Passive UI yalnız istemci transport handshake'i `ready` durumundayken, GTA oyuncu
@@ -91,17 +109,21 @@ API'leri de aynı kök-sınırlı çözümleyiciyi kullanacaktır.
 
 ## Kapsam
 
-Bu milestone D3D9 yaşam döngüsü, gerçek RmlUi context'i ve paketli asset
-yüzeyidir. Data model, input event bridge ve gerçek target görünümü sonraki 0.4
-maddeleridir.
+Bu milestone D3D9 yaşam döngüsü, gerçek RmlUi context'i, paketli asset yüzeyi ve
+server-owned target data model binding'ini kapsar. Input event bridge sonraki
+0.4 maddesidir.
 
 ## Doğrulama
 
-28 Temmuz 2026 tarihli `0.4.3` Release/Win32 build'i GTA SA 1.0 US üzerinde
+28 Temmuz 2026 tarihli `0.4.4` Release/Win32 build'i GTA SA 1.0 US üzerinde
 mevcut oyun cihazına bağlandı; `foundation.rml` yüklendi ve ilk D3D9 geometry
 batch'i çizildi. Canlı log gameplay'in `2048x1024` ara target'ının reddedildiğini
 ve `1920x1080` backbuffer'ın kullanıldığını doğruladı. Gameplay ve ESC ekran
-yakalamalarında ara target kaynaklı ikinci overlay oluşmadı; 0.4.3 görünürlük
-kapısı yükleme ve ESC menüsünde document'i tamamen gizledi. Aynı oturumda transport
-handshake'i `ready` durumuna geçti, oyun normal kapandı ve yeni CrashInfo kaydı
-oluşmadı.
+yakalamalarında ara target kaynaklı ikinci overlay oluşmadı; görünürlük kapısı
+yükleme ve ESC menüsünde document'i tamamen gizledi.
+
+`openmp_plus` model'i RML yüklenmeden önce başarıyla bağlandı. Server'dan gelen
+target `1001`, başlık ve tek option ile `active=1` olarak prompt'a yansıdı; beş
+saniyelik süre sonunda `active=0`, `target=0`, `options=0` güncellemesi prompt'u
+temizledi. Model/RML logunda error veya warning oluşmadı. Oyun normal kapandı ve
+yeni CrashInfo kaydı oluşmadı.

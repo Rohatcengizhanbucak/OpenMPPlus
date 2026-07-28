@@ -28,6 +28,10 @@ bool TransportModule::start()
         return true;
 
     ready_.store(false);
+    {
+        std::lock_guard lock(targetSnapshotMutex_);
+        targetSnapshot_ = {};
+    }
     try
     {
         worker_ = std::jthread([this](std::stop_token stopToken) { run(stopToken); });
@@ -59,6 +63,12 @@ void TransportModule::requestStop() noexcept
 bool TransportModule::isReady() const
 {
     return ready_.load();
+}
+
+TargetController::Snapshot TransportModule::targetSnapshot() const
+{
+    std::lock_guard lock(targetSnapshotMutex_);
+    return targetSnapshot_;
 }
 
 void TransportModule::run(std::stop_token stopToken)
@@ -97,15 +107,22 @@ void TransportModule::run(std::stop_token stopToken)
                     << toString(currentState) << '.';
             ClientLog::instance().write(message.str());
             if (currentState != ConnectionController::State::Ready)
+            {
                 target_.clear();
+                publishTargetSnapshot();
+            }
             previousState = currentState;
         }
         if (currentState == ConnectionController::State::Ready)
+        {
             target_.tick(readTargetInput());
+            publishTargetSnapshot();
+        }
         std::this_thread::sleep_for(50ms);
     }
 
     target_.clear();
+    publishTargetSnapshot();
     ready_.store(false);
     controller_.stop();
     const ConnectionController::Diagnostics& diagnostics = controller_.diagnostics();
@@ -136,6 +153,7 @@ void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
         message << "Target context received: target=" << context.targetId
                 << " options=" << context.options.size() << '.';
         ClientLog::instance().write(message.str());
+        publishTargetSnapshot(now);
         return;
     }
 
@@ -148,8 +166,17 @@ void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
             return;
         }
         target_.applyClear(contextId, now);
+        publishTargetSnapshot(now);
         ClientLog::instance().write("Target context cleared.");
     }
+}
+
+void TransportModule::publishTargetSnapshot(TargetController::Clock::time_point now)
+{
+    TargetController::Snapshot snapshot = target_.snapshot(now);
+    std::lock_guard lock(targetSnapshotMutex_);
+    if (targetSnapshot_ != snapshot)
+        targetSnapshot_ = std::move(snapshot);
 }
 
 TargetController::InputState TransportModule::readTargetInput() const

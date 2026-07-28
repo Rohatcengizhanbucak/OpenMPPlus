@@ -39,6 +39,8 @@ class TargetController
         std::uint32_t targetId{};
         std::string title;
         std::vector<protocol::TargetOption> options;
+
+        friend bool operator==(const Snapshot&, const Snapshot&) = default;
     };
 
     explicit TargetController(InputManager& input);

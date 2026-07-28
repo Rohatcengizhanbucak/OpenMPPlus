@@ -56,7 +56,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 
 - [x] D3D9 render backend
 - [x] RmlUi context ve asset katmanı
-- [ ] Data model binding
+- [x] Data model binding
 - [ ] Event bridge
 - [ ] DPI ve safe-zone ölçekleme
 - [ ] Localization
@@ -83,6 +83,13 @@ aynı D3D9 state-block sözleşmesi içinde update/render edilir.
 dünyası/HUD hazır değilken veya GTA ana menü, pause ya da front-end menüsündeyken
 gösterilmez. ESC ile pause açıldığında document gizlenir, oyuna dönünce yeniden
 gösterilir; GTA durum belleği okunamazsa görünürlük güvenli biçimde kapalı kalır.
+
+0.4.4 ilerlemesi: Server-owned `TargetController::Snapshot`, transport worker'dan
+render thread'ine kilitli bir snapshot köprüsüyle taşınır. RmlUi `openmp_plus`
+data model'i runtime durumu, target/context kimlikleri, başlık, prompt/menu durumu
+ve seçenek dizisini bağlar. `foundation.rml` artık bu veriden passive prompt ve
+salt-okunur modal seçenek görünümü üretir; aksiyon event'leri bir sonraki Event
+Bridge maddesinin kapsamındadır.
 
 ## 0.5 — Server-authoritative UI
 

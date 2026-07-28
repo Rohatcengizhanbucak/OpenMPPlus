@@ -67,9 +67,10 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.3-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
-gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı ve
-yükleme/menü durumlarında fail-closed görünürlük kapısı.
+`0.4.4-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
+yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
+snapshot'ını kullanan RmlUi data model binding'i.
 
 Sıradaki iş, server-owned target snapshot'larını RmlUi data model'lerine
 bağlamaktır.

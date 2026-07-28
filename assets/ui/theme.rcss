@@ -23,13 +23,92 @@ body
 
 .title
 {
+    display: block;
     font-size: 18dp;
     color: #5eead4;
 }
 
 .detail
 {
+    display: block;
     margin-top: 2dp;
     font-size: 13dp;
     color: #a7c9c3;
+}
+
+#target-prompt
+{
+    position: absolute;
+    left: 35%;
+    right: 35%;
+    bottom: 128dp;
+    padding: 12dp 18dp;
+    background-color: #071014e8;
+    border: 1dp #5eead4a8;
+    border-radius: 8dp;
+    color: #e8fffb;
+    text-align: center;
+}
+
+#target-menu
+{
+    position: absolute;
+    left: 36%;
+    right: 36%;
+    top: 30%;
+    padding: 18dp;
+    background-color: #071014f2;
+    border: 1dp #5eead4c8;
+    border-radius: 9dp;
+    color: #e8fffb;
+}
+
+.target-title
+{
+    display: block;
+    font-size: 18dp;
+    color: #5eead4;
+}
+
+.target-action
+{
+    display: block;
+    margin-top: 5dp;
+    font-size: 14dp;
+    color: #d5efea;
+}
+
+.target-key,
+.target-index
+{
+    display: inline-block;
+    margin-right: 7dp;
+    padding: 2dp 6dp;
+    background-color: #5eead426;
+    border: 1dp #5eead48c;
+    border-radius: 4dp;
+    color: #8ff5e4;
+}
+
+.target-option
+{
+    margin-top: 8dp;
+    padding: 7dp 9dp;
+    background-color: #173038d8;
+    border-radius: 5dp;
+    color: #e8fffb;
+}
+
+.target-option.disabled
+{
+    color: #718b87;
+    background-color: #111c20d8;
+}
+
+.target-footer
+{
+    margin-top: 12dp;
+    font-size: 12dp;
+    color: #789a94;
+    text-align: right;
 }

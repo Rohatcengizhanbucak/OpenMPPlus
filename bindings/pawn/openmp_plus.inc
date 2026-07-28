@@ -16,6 +16,20 @@ native bool:OMPPlus_TargetAddOption(playerid, targetid, optionid,
 native bool:OMPPlus_TargetCommit(playerid, targetid);
 native bool:OMPPlus_TargetClear(playerid);
 
+#define OMPPLUS_UI_ACTION_CLOSE_ON_SUCCESS (1 << 0)
+#define OMPPLUS_UI_ACTION_ALLOW_PAYLOAD (1 << 1)
+
+native bool:OMPPlus_DocumentBegin(playerid, documentid, const title[],
+    ttl_ms = 30000);
+native bool:OMPPlus_DocumentAddSlot(playerid, documentid, slotid,
+    const label[], const value[], bool:enabled = true);
+native bool:OMPPlus_DocumentAddAction(playerid, documentid, actionid,
+    slotid, const label[], bool:enabled = true, flags = 0);
+native bool:OMPPlus_DocumentCommit(playerid, documentid);
+native bool:OMPPlus_DocumentClose(playerid);
+
 forward OnPlayerOpenMPPlusReady(playerid);
 forward OnPlayerOpenMPPlusTargetMode(playerid, targetid, bool:opened);
 forward OnPlayerOpenMPPlusTargetSelect(playerid, targetid, optionid);
+forward OnPlayerOpenMPPlusDocumentAction(playerid, documentid, actionid,
+    slotid, const payload[]);

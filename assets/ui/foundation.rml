@@ -30,6 +30,31 @@
                 </div>
                 <div class="target-footer">{{target_close_hint}}</div>
             </div>
+
+            <div id="server-document" data-if="document_active"
+                 data-class-readonly="!document_interactive">
+                <div class="document-header">
+                    <div class="document-kicker">SERVER AUTHORITY</div>
+                    <div class="document-title">{{document_title}}</div>
+                </div>
+                <div class="document-slots">
+                    <div class="document-slot"
+                         data-for="slot : document_slots"
+                         data-class-disabled="!slot.enabled">
+                        <span class="document-slot-label">{{slot.label}}</span>
+                        <span class="document-slot-value">{{slot.value}}</span>
+                    </div>
+                </div>
+                <div class="document-actions">
+                    <button class="document-action"
+                            data-for="action : document_actions"
+                            data-class-disabled="!action.enabled || !document_interactive"
+                            data-event-click="document_action(action.id)">
+                        {{action.label}}
+                    </button>
+                </div>
+                <div class="document-footer">ESC / RMB</div>
+            </div>
         </div>
     </body>
 </rml>

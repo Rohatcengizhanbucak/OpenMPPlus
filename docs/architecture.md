@@ -37,6 +37,7 @@ Platformdan bağımsız byte codec'i sağlar. Kod:
 GTA veya open.mp başlıklarına bağımlı olmayan servisler:
 
 - Session registry
+- Server-authoritative document registry
 - Replay kontrolü
 - Input lease manager
 - Module runtime
@@ -105,8 +106,21 @@ option ve timeout üzerinden doğrulanır. Başarılı seçim context'i tüketir
 süreli input lease alır. Movement, chat, focus, ESC, timeout, disconnect ve
 shutdown aynı merkezi kapanış yolundan lease'i bırakır.
 
+## Document modeli
+
+Pawn önce document'i, slotları ve izinli action/slot eşleşmelerini registry'de
+hazırlar; `Commit` sonrasında rastgele document session kimliği ve kesin süre ile
+istemciye yayınlar. İstemci keyfi RML almaz, yalnız paketli şablonun tipli data
+model'ini doldurur.
+
+RmlUi event'i render thread'inden sınırlı kuyruğa geçer. Transport worker güncel
+document snapshot'ını yeniden doğrular. Component ise network session/sequence,
+document session, document, action, slot, enabled durumu, payload izni ve süreyi
+tekrar doğrulamadan Pawn callback çağırmaz. `CloseOnSuccess` registry kaydını
+callback öncesinde tüketir.
+
 ## Sıradaki aşamalar
 
-1. RmlUi data model ve event bridge katmanı
-2. Pawn tarafında server-authoritative UI session'ları
-3. Signed manifest ve rollback destekli yayın zinciri
+1. Signed manifest ve rollback destekli yayın zinciri
+2. Stable/canary kanal uyumluluk tablosu
+3. 1.0 Pawn API ve geriye uyumluluk politikası

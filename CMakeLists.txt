@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.13
+    VERSION 0.5.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -47,6 +47,8 @@ openmp_plus_target_defaults(openmp_plus_protocol)
 add_library(openmp_plus_core STATIC
     src/core/asset_store.cpp
     src/core/connection_controller.cpp
+    src/core/document_controller.cpp
+    src/core/document_registry.cpp
     src/core/input_manager.cpp
     src/core/rate_limiter.cpp
     src/core/runtime.cpp
@@ -224,6 +226,8 @@ if(BUILD_TESTING)
     add_executable(openmp_plus_tests
         tests/asset_store_tests.cpp
         tests/connection_controller_tests.cpp
+        tests/document_controller_tests.cpp
+        tests/document_registry_tests.cpp
         tests/input_manager_tests.cpp
         tests/protocol_tests.cpp
         tests/rate_limiter_tests.cpp

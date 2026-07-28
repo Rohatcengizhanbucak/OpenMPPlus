@@ -1,6 +1,7 @@
 #pragma once
 
 #include "d3d9_render_backend.hpp"
+#include "openmp_plus/document_controller.hpp"
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_ui_model.hpp"
 #include "openmp_plus/ui_debugger.hpp"
@@ -81,6 +82,7 @@ class RmlUiRuntime final : public Module
     void updateViewportLayout(const D3D9RenderBackend::FrameContext& frame);
     void updateDeveloperDebugger(bool passiveUiVisible);
     void handleTargetSelection(const Rml::VariantList& arguments);
+    void handleDocumentAction(const Rml::VariantList& arguments);
     void processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled);
     void activateModalInput(const D3D9RenderBackend::FrameContext& frame);
     void releaseModalInput() noexcept;
@@ -99,6 +101,7 @@ class RmlUiRuntime final : public Module
     UiViewportLayout viewportLayout_;
     UiDebuggerState debuggerState_;
     TargetUiModel targetModel_;
+    DocumentController::Snapshot documentModel_;
     std::string localeTag_;
     std::string runtimeStatus_;
     std::string targetModifierKey_;

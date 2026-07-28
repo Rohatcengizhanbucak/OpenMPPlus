@@ -178,14 +178,36 @@ işlendi ve SA-MP cursor mode 2 her normal kapanışta mode 0'a döndü.
 
 ## 0.5 — Server-authoritative UI
 
-- [ ] Document session registry
-- [ ] Allowed action/slot sözleşmesi
-- [ ] Request expiration
-- [ ] Inventory/storage örneği
-- [ ] Payload fuzz testleri
+- [x] Document session registry
+- [x] Allowed action/slot sözleşmesi
+- [x] Request expiration
+- [x] Inventory/storage örneği
+- [x] Payload fuzz testleri
 
 Çıkış kapısı: İstemci, açılmamış document veya izin verilmemiş action için Pawn
 callback'i tetikleyememelidir.
+
+0.5.0 ilerlemesi: Her Pawn yayını rastgele document session kimliği, kesin TTL,
+en fazla 16 tipli slot ve 8 izinli action taşır. Action belirli bir slotla birebir
+eşleşir; disabled action/slot, yanlış session/document/slot, süre sonu ve izinsiz
+payload component registry'sinde callback öncesi reddedilir. `CloseOnSuccess`
+başarılı isteği callback'ten önce tüketir.
+
+RmlUi server'dan keyfi document veya asset yolu yüklemez; paketli foundation
+şablonu server-owned data model'i gösterir. Render event'i 16 öğelik kuyruğa
+yazılır ve transport worker güncel snapshot üzerinde yeniden doğrular.
+`/ompstorage` örneği etkin, kilitli ve document-geneli action sözleşmelerini
+gösterir. Protocol truncation corpus'u, trailing/forged length, oversized payload,
+registry güvenlik matrisi, stale istemci event'i ve input lease kapanışları otomatik
+test kapsamındadır.
+
+Canlı doğrulama: GTA SA 1.0 US oturumunda `/ompstorage` iki slot ve üç action ile
+açıldı. `action=1, slot=1` render kuyruğu ve transport doğrulamasından geçip sunucu
+registry'sinde tüketildi; sunucunun close cevabı document'i kapattı ve SA-MP cursor
+mode 2'den mode 0'a döndü. Timeout ve ESC kapanışları da input lease bırakma yolunu
+tamamladı. Kapanış frame'inde RmlUi `data-for` dizilerinin aynı anda boşaltılması
+bir frame ertelendi; son Win32 ASI, component, AMX ve UI asset hash'leri canlı
+dizinlerle birebir eşleştirildi.
 
 ## 0.6 — Release platform
 

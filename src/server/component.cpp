@@ -41,6 +41,10 @@ RateLimiter::Policy ratePolicy(protocol::MessageType message)
         return {20, 10s};
     case protocol::MessageType::TargetSelect:
         return {6, 10s};
+    case protocol::MessageType::UiDocumentClose:
+        return {8, 10s};
+    case protocol::MessageType::UiDocumentAction:
+        return {12, 10s};
     default:
         return {1, 10s};
     }
@@ -57,6 +61,9 @@ void clearPlayerRateLimits(RateLimiter& limiter, int playerId)
     limiter.erase(rateKey(playerId, protocol::MessageType::TargetClear));
     limiter.erase(rateKey(playerId, protocol::MessageType::TargetMode));
     limiter.erase(rateKey(playerId, protocol::MessageType::TargetSelect));
+    limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentOpen));
+    limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentClose));
+    limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentAction));
 }
 } // namespace
 
@@ -136,6 +143,7 @@ void OpenMPPlusComponent::reset()
 {
     sessions_.clear();
     targets_.clearAll();
+    documents_.clearAll();
     rateLimiter_.clear();
 }
 
@@ -143,6 +151,7 @@ void OpenMPPlusComponent::onPlayerConnect(IPlayer& player)
 {
     sessions_.end(player.getID());
     static_cast<void>(targets_.clear(player.getID()));
+    static_cast<void>(documents_.clear(player.getID()));
     clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
@@ -150,6 +159,7 @@ void OpenMPPlusComponent::onPlayerDisconnect(IPlayer& player, PeerDisconnectReas
 {
     sessions_.end(player.getID());
     static_cast<void>(targets_.clear(player.getID()));
+    static_cast<void>(documents_.clear(player.getID()));
     clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
@@ -204,6 +214,10 @@ bool OpenMPPlusComponent::onReceive(IPlayer& player, NetworkBitStream& stream)
         return handleTargetMode(player, decoded.frame);
     case protocol::MessageType::TargetSelect:
         return handleTargetSelection(player, decoded.frame);
+    case protocol::MessageType::UiDocumentClose:
+        return handleDocumentClose(player, decoded.frame);
+    case protocol::MessageType::UiDocumentAction:
+        return handleDocumentAction(player, decoded.frame);
     default:
         return false;
     }
@@ -264,6 +278,65 @@ bool OpenMPPlusComponent::clearTarget(int playerId)
     return sendApplicationFrame(*player, protocol::MessageType::TargetClear, payload);
 }
 
+bool OpenMPPlusComponent::beginDocument(int playerId, std::uint32_t documentId,
+                                        std::string title,
+                                        std::uint32_t lifetimeMilliseconds)
+{
+    if (!isReady(playerId))
+        return false;
+    const std::optional<SessionRegistry::Session> session = sessions_.get(playerId);
+    if (!session ||
+        (session->capabilities &
+         static_cast<std::uint64_t>(protocol::Capability::UserInterface)) == 0)
+    {
+        return false;
+    }
+    return documents_.begin(playerId, documentId, std::move(title), lifetimeMilliseconds);
+}
+
+bool OpenMPPlusComponent::addDocumentSlot(int playerId, std::uint32_t documentId,
+                                          protocol::UiDocumentSlot slot)
+{
+    return documents_.addSlot(playerId, documentId, std::move(slot));
+}
+
+bool OpenMPPlusComponent::addDocumentAction(int playerId, std::uint32_t documentId,
+                                            protocol::UiDocumentAction action)
+{
+    return documents_.addAction(playerId, documentId, std::move(action));
+}
+
+bool OpenMPPlusComponent::publishDocument(int playerId, std::uint32_t documentId)
+{
+    if (!core_ || !isReady(playerId))
+        return false;
+    IPlayer* player = core_->getPlayers().get(playerId);
+    const std::optional<protocol::UiDocumentOpen> document =
+        documents_.publish(playerId, documentId);
+    if (!player || !document)
+        return false;
+
+    const std::vector<std::uint8_t> payload = protocol::encodeUiDocumentOpen(*document);
+    if (sendApplicationFrame(*player, protocol::MessageType::UiDocumentOpen, payload))
+        return true;
+
+    static_cast<void>(documents_.clear(playerId));
+    return false;
+}
+
+bool OpenMPPlusComponent::closeDocument(int playerId)
+{
+    if (!core_)
+        return false;
+    IPlayer* player = core_->getPlayers().get(playerId);
+    if (!player || !isReady(playerId))
+        return false;
+
+    const std::uint64_t documentSessionId = documents_.clear(playerId).value_or(0);
+    return sendApplicationFrame(*player, protocol::MessageType::UiDocumentClose,
+                                protocol::encodeUiDocumentClose(documentSessionId));
+}
+
 std::string OpenMPPlusComponent::pawnString(AMX* amx, cell address, std::size_t maximumBytes) const
 {
     const auto iterator = std::find_if(scripts_.begin(), scripts_.end(), [amx](IPawnScript* script)
@@ -304,7 +377,10 @@ bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& fr
     std::uint64_t accepted = hello.capabilities & serverCapabilities;
     if (!versionAtLeast(hello.clientVersion, {0, 3, 0}))
         accepted &= ~static_cast<std::uint64_t>(protocol::Capability::Target);
+    if (!versionAtLeast(hello.clientVersion, {0, 5, 0}))
+        accepted &= ~static_cast<std::uint64_t>(protocol::Capability::UserInterface);
     static_cast<void>(targets_.clear(player.getID()));
+    static_cast<void>(documents_.clear(player.getID()));
     const SessionRegistry::Session session = sessions_.begin(player.getID(), accepted);
 
     const protocol::ServerWelcome welcome{
@@ -383,6 +459,53 @@ bool OpenMPPlusComponent::handleTargetSelection(IPlayer& player, const protocol:
     return true;
 }
 
+bool OpenMPPlusComponent::handleDocumentClose(IPlayer& player,
+                                               const protocol::Frame& frame)
+{
+    if (sessions_.validate(player.getID(), frame.header.sessionId, frame.header.sequence) !=
+        SessionRegistry::Validation::Accepted)
+    {
+        return false;
+    }
+
+    std::uint64_t documentSessionId{};
+    if (!protocol::decodeUiDocumentClose(frame.payload, documentSessionId) ||
+        documentSessionId == 0 ||
+        !documents_.clear(player.getID(), documentSessionId).has_value())
+    {
+        return false;
+    }
+    return true;
+}
+
+bool OpenMPPlusComponent::handleDocumentAction(IPlayer& player,
+                                                const protocol::Frame& frame)
+{
+    if (sessions_.validate(player.getID(), frame.header.sessionId, frame.header.sequence) !=
+        SessionRegistry::Validation::Accepted)
+    {
+        return false;
+    }
+
+    protocol::UiDocumentActionRequest request;
+    if (!protocol::decodeUiDocumentAction(frame.payload, request))
+        return false;
+
+    const DocumentRegistry::ActionResult result =
+        documents_.perform(player.getID(), request);
+    if (result.validation != DocumentRegistry::Validation::Accepted)
+        return false;
+
+    if (result.documentClosed)
+    {
+        static_cast<void>(sendApplicationFrame(
+            player, protocol::MessageType::UiDocumentClose,
+            protocol::encodeUiDocumentClose(request.documentSessionId)));
+    }
+    notifyDocumentAction(player.getID(), request);
+    return true;
+}
+
 bool OpenMPPlusComponent::sendApplicationFrame(IPlayer& player, protocol::MessageType message,
                                                std::span<const std::uint8_t> payload)
 {
@@ -440,6 +563,24 @@ void OpenMPPlusComponent::notifyTargetSelection(int playerId, std::uint32_t targ
         {
             script->Call("OnPlayerOpenMPPlusTargetSelect", DefaultReturnValue_True, playerId,
                          static_cast<int>(targetId), static_cast<int>(optionId));
+        }
+    }
+}
+
+void OpenMPPlusComponent::notifyDocumentAction(
+    int playerId, const protocol::UiDocumentActionRequest& request)
+{
+    for (IPawnScript* script : scripts_)
+    {
+        int publicIndex{};
+        if (script->FindPublic("OnPlayerOpenMPPlusDocumentAction", &publicIndex) ==
+            AMX_ERR_NONE)
+        {
+            script->Call("OnPlayerOpenMPPlusDocumentAction", DefaultReturnValue_True,
+                         playerId, static_cast<int>(request.documentId),
+                         static_cast<int>(request.actionId),
+                         static_cast<int>(request.slotId),
+                         StringView(request.payload.data(), request.payload.size()));
         }
     }
 }

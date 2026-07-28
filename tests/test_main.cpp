@@ -6,6 +6,8 @@
 void runInputManagerTests();
 void runAssetStoreTests();
 void runConnectionControllerTests();
+void runDocumentControllerTests();
+void runDocumentRegistryTests();
 void runProtocolTests();
 void runRateLimiterTests();
 void runRuntimeTests();
@@ -29,6 +31,8 @@ int main()
         runRateLimiterTests();
         runSampProfileTests();
         runConnectionControllerTests();
+        runDocumentRegistryTests();
+        runDocumentControllerTests();
         runTargetRegistryTests();
         runTargetControllerTests();
         runTargetUiModelTests();

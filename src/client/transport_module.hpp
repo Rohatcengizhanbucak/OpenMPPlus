@@ -1,6 +1,7 @@
 #pragma once
 
 #include "openmp_plus/connection_controller.hpp"
+#include "openmp_plus/document_controller.hpp"
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_controller.hpp"
 #include "openmp_plus/target_ui_model.hpp"
@@ -27,22 +28,32 @@ class TransportModule final : public Module
     [[nodiscard]] bool isTargetMenuOpen() const;
     [[nodiscard]] TargetController::Snapshot targetSnapshot() const;
     [[nodiscard]] bool queueTargetSelection(TargetUiSelection selection);
+    [[nodiscard]] DocumentController::Snapshot documentSnapshot() const;
+    [[nodiscard]] bool
+    queueDocumentAction(protocol::UiDocumentActionRequest request);
 
   private:
     void run(std::stop_token stopToken);
     void handleApplicationFrame(const protocol::Frame& frame,
                                 ConnectionController::Clock::time_point now);
     [[nodiscard]] TargetController::InputState readTargetInput() const;
+    [[nodiscard]] DocumentController::InputState readDocumentInput() const;
     void publishTargetSnapshot(TargetController::Clock::time_point now =
                                    TargetController::Clock::now());
     void drainTargetSelections(TargetController::Clock::time_point now);
     void clearTargetSelections();
+    void publishDocumentSnapshot(DocumentController::Clock::time_point now =
+                                     DocumentController::Clock::now());
+    void drainDocumentActions(DocumentController::Clock::time_point now);
+    void clearDocumentActions();
 
     static constexpr std::size_t kMaxQueuedTargetSelections = 16;
+    static constexpr std::size_t kMaxQueuedDocumentActions = 16;
 
     Win32RakTransport transport_;
     ConnectionController controller_{transport_};
     TargetController target_;
+    DocumentController document_;
     std::jthread worker_;
     std::atomic_bool active_{false};
     std::atomic_bool ready_{false};
@@ -51,5 +62,9 @@ class TransportModule final : public Module
     TargetController::Snapshot targetSnapshot_;
     std::mutex targetSelectionMutex_;
     std::deque<TargetUiSelection> targetSelections_;
+    mutable std::mutex documentSnapshotMutex_;
+    DocumentController::Snapshot documentSnapshot_;
+    std::mutex documentActionMutex_;
+    std::deque<protocol::UiDocumentActionRequest> documentActions_;
 };
 } // namespace omp_plus::client

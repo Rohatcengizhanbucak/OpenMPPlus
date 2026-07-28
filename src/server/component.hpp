@@ -1,5 +1,6 @@
 #pragma once
 
+#include "openmp_plus/document_registry.hpp"
 #include "openmp_plus/protocol.hpp"
 #include "openmp_plus/rate_limiter.hpp"
 #include "openmp_plus/session_registry.hpp"
@@ -50,6 +51,14 @@ class OpenMPPlusComponent final : public IComponent,
                                        protocol::TargetOption option);
     [[nodiscard]] bool publishTarget(int playerId, std::uint32_t targetId);
     [[nodiscard]] bool clearTarget(int playerId);
+    [[nodiscard]] bool beginDocument(int playerId, std::uint32_t documentId, std::string title,
+                                     std::uint32_t lifetimeMilliseconds);
+    [[nodiscard]] bool addDocumentSlot(int playerId, std::uint32_t documentId,
+                                       protocol::UiDocumentSlot slot);
+    [[nodiscard]] bool addDocumentAction(int playerId, std::uint32_t documentId,
+                                         protocol::UiDocumentAction action);
+    [[nodiscard]] bool publishDocument(int playerId, std::uint32_t documentId);
+    [[nodiscard]] bool closeDocument(int playerId);
     [[nodiscard]] std::string pawnString(AMX* amx, cell address, std::size_t maximumBytes) const;
 
   private:
@@ -57,6 +66,8 @@ class OpenMPPlusComponent final : public IComponent,
     [[nodiscard]] bool handlePing(IPlayer& player, const protocol::Frame& frame);
     [[nodiscard]] bool handleTargetMode(IPlayer& player, const protocol::Frame& frame);
     [[nodiscard]] bool handleTargetSelection(IPlayer& player, const protocol::Frame& frame);
+    [[nodiscard]] bool handleDocumentClose(IPlayer& player, const protocol::Frame& frame);
+    [[nodiscard]] bool handleDocumentAction(IPlayer& player, const protocol::Frame& frame);
     [[nodiscard]] bool sendApplicationFrame(IPlayer& player, protocol::MessageType message,
                                             std::span<const std::uint8_t> payload);
     [[nodiscard]] bool sendFrame(IPlayer& player, const protocol::FrameHeader& header,
@@ -64,6 +75,8 @@ class OpenMPPlusComponent final : public IComponent,
     void notifyReady(int playerId);
     void notifyTargetMode(int playerId, std::uint32_t targetId, bool opened);
     void notifyTargetSelection(int playerId, std::uint32_t targetId, std::uint32_t optionId);
+    void notifyDocumentAction(int playerId,
+                              const protocol::UiDocumentActionRequest& request);
 
     static OpenMPPlusComponent* instance_;
 
@@ -71,6 +84,7 @@ class OpenMPPlusComponent final : public IComponent,
     IPawnComponent* pawn_{};
     SessionRegistry sessions_;
     TargetRegistry targets_;
+    DocumentRegistry documents_;
     RateLimiter rateLimiter_;
     std::vector<IPawnScript*> scripts_;
 };

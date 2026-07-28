@@ -3,6 +3,8 @@
 #include "openmp_plus/protocol.hpp"
 
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 void runProtocolTests()
@@ -87,4 +89,79 @@ void runProtocolTests()
     OMP_REQUIRE(decodedSelection.contextId == selection.contextId);
     OMP_REQUIRE(decodedSelection.targetId == selection.targetId);
     OMP_REQUIRE(decodedSelection.optionId == selection.optionId);
+
+    const UiDocumentOpen document{
+        .documentSessionId = 7001,
+        .documentId = 300,
+        .lifetimeMilliseconds = 45000,
+        .title = "Storage",
+        .slots = {{.id = 10, .enabled = true, .label = "Backpack", .value = "Water x2"},
+                  {.id = 11, .enabled = false, .label = "Locked", .value = "Rifle"}},
+        .actions = {
+            {.id = 20, .slotId = 10, .flags = 0, .enabled = true, .label = "Take"},
+            {.id = 21,
+             .slotId = 0,
+             .flags = static_cast<std::uint16_t>(UiActionFlag::CloseOnSuccess),
+             .enabled = true,
+             .label = "Close"}}};
+    const std::vector<std::uint8_t> documentPayload = encodeUiDocumentOpen(document);
+    UiDocumentOpen decodedDocument;
+    OMP_REQUIRE(decodeUiDocumentOpen(documentPayload, decodedDocument));
+    OMP_REQUIRE(decodedDocument == document);
+
+    // Every strict prefix and every trailing-byte variant is malformed. This
+    // exercises each reader boundary without relying on a single hand-picked truncation.
+    for (std::size_t size = 0; size < documentPayload.size(); ++size)
+    {
+        const std::vector<std::uint8_t> prefix(documentPayload.begin(),
+                                               documentPayload.begin() + size);
+        OMP_REQUIRE(!decodeUiDocumentOpen(prefix, decodedDocument));
+    }
+    std::vector<std::uint8_t> documentWithTrailingByte = documentPayload;
+    documentWithTrailingByte.push_back(0xA5);
+    OMP_REQUIRE(!decodeUiDocumentOpen(documentWithTrailingByte, decodedDocument));
+
+    std::uint64_t closedDocumentSession{};
+    OMP_REQUIRE(
+        decodeUiDocumentClose(encodeUiDocumentClose(7001), closedDocumentSession));
+    OMP_REQUIRE(closedDocumentSession == 7001);
+
+    const UiDocumentActionRequest actionRequest{.documentSessionId = 7001,
+                                                .documentId = 300,
+                                                .actionId = 20,
+                                                .slotId = 10,
+                                                .payload = {}};
+    const std::vector<std::uint8_t> actionPayload = encodeUiDocumentAction(actionRequest);
+    UiDocumentActionRequest decodedAction;
+    OMP_REQUIRE(decodeUiDocumentAction(actionPayload, decodedAction));
+    OMP_REQUIRE(decodedAction == actionRequest);
+    for (std::size_t size = 0; size < actionPayload.size(); ++size)
+    {
+        const std::vector<std::uint8_t> prefix(actionPayload.begin(),
+                                               actionPayload.begin() + size);
+        OMP_REQUIRE(!decodeUiDocumentAction(prefix, decodedAction));
+    }
+
+    std::vector<std::uint8_t> forgedLength = actionPayload;
+    forgedLength.back() = 64;
+    OMP_REQUIRE(!decodeUiDocumentAction(forgedLength, decodedAction));
+
+    bool oversizedPayloadRejected{};
+    try
+    {
+        UiDocumentActionRequest oversized = actionRequest;
+        oversized.payload =
+            std::string(kMaximumUiActionPayloadBytes + 1, 'X');
+        static_cast<void>(encodeUiDocumentAction(oversized));
+    }
+    catch (const std::invalid_argument&)
+    {
+        oversizedPayloadRejected = true;
+    }
+    OMP_REQUIRE(oversizedPayloadRejected);
+
+    std::vector<std::uint8_t> embeddedNullPayload = actionPayload;
+    embeddedNullPayload.back() = 1;
+    embeddedNullPayload.push_back(0);
+    OMP_REQUIRE(!decodeUiDocumentAction(embeddedNullPayload, decodedAction));
 }

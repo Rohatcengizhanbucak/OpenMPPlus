@@ -391,10 +391,25 @@ bool RmlUiRuntime::initializeDataModel()
         return false;
 
     auto option = constructor.RegisterStruct<TargetUiOption>();
+    auto documentSlot = constructor.RegisterStruct<protocol::UiDocumentSlot>();
+    auto documentAction = constructor.RegisterStruct<protocol::UiDocumentAction>();
     if (!option || !option.RegisterMember("id", &TargetUiOption::id) ||
         !option.RegisterMember("enabled", &TargetUiOption::enabled) ||
         !option.RegisterMember("label", &TargetUiOption::label) ||
         !constructor.RegisterArray<std::vector<TargetUiOption>>() ||
+        !documentSlot ||
+        !documentSlot.RegisterMember("id", &protocol::UiDocumentSlot::id) ||
+        !documentSlot.RegisterMember("enabled", &protocol::UiDocumentSlot::enabled) ||
+        !documentSlot.RegisterMember("label", &protocol::UiDocumentSlot::label) ||
+        !documentSlot.RegisterMember("value", &protocol::UiDocumentSlot::value) ||
+        !constructor.RegisterArray<std::vector<protocol::UiDocumentSlot>>() ||
+        !documentAction ||
+        !documentAction.RegisterMember("id", &protocol::UiDocumentAction::id) ||
+        !documentAction.RegisterMember("slot_id", &protocol::UiDocumentAction::slotId) ||
+        !documentAction.RegisterMember("flags", &protocol::UiDocumentAction::flags) ||
+        !documentAction.RegisterMember("enabled", &protocol::UiDocumentAction::enabled) ||
+        !documentAction.RegisterMember("label", &protocol::UiDocumentAction::label) ||
+        !constructor.RegisterArray<std::vector<protocol::UiDocumentAction>>() ||
         !constructor.Bind("ui_locale", &localeTag_) ||
         !constructor.Bind("runtime_status", &runtimeStatus_) ||
         !constructor.Bind("target_modifier_key", &targetModifierKey_) ||
@@ -406,7 +421,14 @@ bool RmlUiRuntime::initializeDataModel()
         !constructor.Bind("target_id", &targetModel_.targetId) ||
         !constructor.Bind("target_title", &targetModel_.title) ||
         !constructor.Bind("target_primary_action", &targetModel_.primaryAction) ||
-        !constructor.Bind("target_options", &targetModel_.options))
+        !constructor.Bind("target_options", &targetModel_.options) ||
+        !constructor.Bind("document_active", &documentModel_.active) ||
+        !constructor.Bind("document_interactive", &documentModel_.interactive) ||
+        !constructor.Bind("document_session_id", &documentModel_.documentSessionId) ||
+        !constructor.Bind("document_id", &documentModel_.documentId) ||
+        !constructor.Bind("document_title", &documentModel_.title) ||
+        !constructor.Bind("document_slots", &documentModel_.slots) ||
+        !constructor.Bind("document_actions", &documentModel_.actions))
     {
         static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
         return false;
@@ -416,6 +438,14 @@ bool RmlUiRuntime::initializeDataModel()
             "target_select",
             [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
             { handleTargetSelection(arguments); }))
+    {
+        static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
+        return false;
+    }
+    if (!constructor.BindEventCallback(
+            "document_action",
+            [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+            { handleDocumentAction(arguments); }))
     {
         static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
         return false;
@@ -454,6 +484,7 @@ void RmlUiRuntime::shutdown() noexcept
     visible_.store(false);
     visibilityLogged_.store(false);
     targetModel_ = {};
+    documentModel_ = {};
     viewportLayout_ = {};
     viewportLayoutApplied_ = false;
     densityIndependentPixelRatio_.store(1.0F);
@@ -509,7 +540,10 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
     updateViewportLayout(frame);
     updateDeveloperDebugger(shouldShow);
     processModalInput(frame,
-                      shouldShow && (targetModel_.menuOpen || debuggerVisible_.load()));
+                      shouldShow &&
+                          (targetModel_.menuOpen ||
+                           (documentModel_.active && documentModel_.interactive) ||
+                           debuggerVisible_.load()));
     static_cast<void>(context_->Update());
     if (!shouldShow)
         return;
@@ -606,6 +640,42 @@ void RmlUiRuntime::handleTargetSelection(const Rml::VariantList& arguments)
     std::ostringstream message;
     message << "RmlUi queued target event: context=" << selection.contextId
             << " target=" << selection.targetId << " option=" << selection.optionId << '.';
+    ClientLog::instance().write(message.str());
+}
+
+void RmlUiRuntime::handleDocumentAction(const Rml::VariantList& arguments)
+{
+    const std::uint32_t actionId =
+        arguments.size() == 1 ? arguments[0].Get<std::uint32_t>(0) : 0;
+    const auto action = std::find_if(
+        documentModel_.actions.begin(), documentModel_.actions.end(),
+        [actionId](const protocol::UiDocumentAction& candidate)
+        { return candidate.id == actionId && candidate.enabled; });
+    const protocol::UiDocumentActionRequest request{
+        .documentSessionId = documentModel_.documentSessionId,
+        .documentId = documentModel_.documentId,
+        .actionId = actionId,
+        .slotId = action == documentModel_.actions.end() ? 0 : action->slotId,
+        .payload = {}};
+    const bool modelAllows =
+        documentModel_.active && documentModel_.interactive &&
+        action != documentModel_.actions.end();
+    if (!modelAllows || !transport_.queueDocumentAction(request))
+    {
+        eventsRejected_.fetch_add(1);
+        std::ostringstream message;
+        message << "RmlUi rejected UI document event: session="
+                << request.documentSessionId << " document=" << request.documentId
+                << " action=" << request.actionId << " slot=" << request.slotId << '.';
+        ClientLog::instance().write(message.str());
+        return;
+    }
+
+    eventsQueued_.fetch_add(1);
+    std::ostringstream message;
+    message << "RmlUi queued UI document event: session=" << request.documentSessionId
+            << " document=" << request.documentId << " action=" << request.actionId
+            << " slot=" << request.slotId << '.';
     ClientLog::instance().write(message.str());
 }
 
@@ -779,8 +849,14 @@ void RmlUiRuntime::releaseModalInput() noexcept
 void RmlUiRuntime::synchronizeDataModel()
 {
     TargetUiModel next = makeTargetUiModel(transport_.targetSnapshot());
-    if (next == targetModel_)
+    DocumentController::Snapshot nextDocument = transport_.documentSnapshot();
+    if (next == targetModel_ && nextDocument == documentModel_)
         return;
+    const bool deferTargetArrayClear =
+        targetModel_.active && !next.active && next.options.empty();
+    const bool deferDocumentArrayClear =
+        documentModel_.active && !nextDocument.active &&
+        nextDocument.slots.empty() && nextDocument.actions.empty();
 
     const auto update = [this]<typename Value>(std::string_view name,
                                                Value& current,
@@ -799,7 +875,19 @@ void RmlUiRuntime::synchronizeDataModel()
     update("target_id", targetModel_.targetId, next.targetId);
     update("target_title", targetModel_.title, next.title);
     update("target_primary_action", targetModel_.primaryAction, next.primaryAction);
-    update("target_options", targetModel_.options, next.options);
+    if (!deferTargetArrayClear)
+        update("target_options", targetModel_.options, next.options);
+    update("document_active", documentModel_.active, nextDocument.active);
+    update("document_interactive", documentModel_.interactive, nextDocument.interactive);
+    update("document_session_id", documentModel_.documentSessionId,
+           nextDocument.documentSessionId);
+    update("document_id", documentModel_.documentId, nextDocument.documentId);
+    update("document_title", documentModel_.title, nextDocument.title);
+    if (!deferDocumentArrayClear)
+    {
+        update("document_slots", documentModel_.slots, nextDocument.slots);
+        update("document_actions", documentModel_.actions, nextDocument.actions);
+    }
     modelUpdates_.fetch_add(1);
 
     std::ostringstream message;
@@ -807,6 +895,16 @@ void RmlUiRuntime::synchronizeDataModel()
             << " menu=" << targetModel_.menuOpen << " target=" << targetModel_.targetId
             << " options=" << targetModel_.options.size() << '.';
     ClientLog::instance().write(message.str());
+    if (documentModel_.active)
+    {
+        std::ostringstream documentMessage;
+        documentMessage << "RmlUi document model updated: session="
+                        << documentModel_.documentSessionId
+                        << " document=" << documentModel_.documentId
+                        << " slots=" << documentModel_.slots.size()
+                        << " actions=" << documentModel_.actions.size() << '.';
+        ClientLog::instance().write(documentMessage.str());
+    }
 }
 
 void RmlUiRuntime::updateVisibility(bool visible)

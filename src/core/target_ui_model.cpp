@@ -16,6 +16,8 @@ TargetUiModel makeTargetUiModel(const TargetController::Snapshot& snapshot)
         .contextId = snapshot.contextId,
         .targetId = snapshot.targetId,
         .title = snapshot.title,
+        .primaryAction = {},
+        .options = {},
     };
     model.options.reserve(snapshot.options.size());
     for (const protocol::TargetOption& option : snapshot.options)

@@ -10,6 +10,8 @@ void runRateLimiterTests();
 void runRuntimeTests();
 void runSampProfileTests();
 void runSessionRegistryTests();
+void runTargetControllerTests();
+void runTargetRegistryTests();
 
 int main()
 {
@@ -20,6 +22,8 @@ int main()
         runRateLimiterTests();
         runSampProfileTests();
         runConnectionControllerTests();
+        runTargetRegistryTests();
+        runTargetControllerTests();
         runInputManagerTests();
         runRuntimeTests();
         std::cout << "OpenMP+ tests passed.\n";

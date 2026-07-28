@@ -4,6 +4,7 @@
 #include <array>
 #include <limits>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace omp_plus::protocol
 {
@@ -123,6 +124,10 @@ class Reader
     case MessageType::Ping:
     case MessageType::Pong:
     case MessageType::Error:
+    case MessageType::TargetContext:
+    case MessageType::TargetClear:
+    case MessageType::TargetMode:
+    case MessageType::TargetSelect:
         return true;
     }
     return false;
@@ -270,6 +275,149 @@ bool decodeServerWelcome(std::span<const std::uint8_t> bytes, ServerWelcome& wel
     Reader reader(bytes);
     return readVersion(reader, welcome.serverVersion) && reader.u64(welcome.acceptedCapabilities) &&
            reader.u32(welcome.heartbeatMilliseconds) && reader.remaining() == 0;
+}
+
+std::vector<std::uint8_t> encodeTargetContext(const TargetContext& context)
+{
+    if (context.contextId == 0 || context.targetId == 0 ||
+        context.title.size() > kMaximumTargetTitleBytes || context.options.empty() ||
+        context.options.size() > kMaximumTargetOptions)
+    {
+        throw std::invalid_argument("OpenMP+ target context is invalid.");
+    }
+
+    Writer writer;
+    writer.u64(context.contextId);
+    writer.u32(context.targetId);
+    writer.u16(context.lifetimeMilliseconds);
+    writer.u16(context.flags);
+    writer.u8(static_cast<std::uint8_t>(context.title.size()));
+    writer.raw(std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(context.title.data()), context.title.size()));
+    writer.u8(static_cast<std::uint8_t>(context.options.size()));
+
+    std::unordered_set<std::uint32_t> optionIds;
+    for (const TargetOption& option : context.options)
+    {
+        if (option.id == 0 || option.label.size() > kMaximumTargetLabelBytes ||
+            !optionIds.insert(option.id).second)
+        {
+            throw std::invalid_argument("OpenMP+ target option is invalid.");
+        }
+
+        writer.u32(option.id);
+        writer.u8(option.enabled ? 1 : 0);
+        writer.u8(static_cast<std::uint8_t>(option.label.size()));
+        writer.raw(std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(option.label.data()), option.label.size()));
+    }
+    return writer.take();
+}
+
+bool decodeTargetContext(std::span<const std::uint8_t> bytes, TargetContext& context)
+{
+    Reader reader(bytes);
+    std::uint8_t titleBytes{};
+    std::uint8_t optionCount{};
+    if (!reader.u64(context.contextId) || !reader.u32(context.targetId) ||
+        !reader.u16(context.lifetimeMilliseconds) || !reader.u16(context.flags) ||
+        !reader.u8(titleBytes) || titleBytes > kMaximumTargetTitleBytes)
+    {
+        return false;
+    }
+
+    std::span<const std::uint8_t> title;
+    if (!reader.raw(titleBytes, title) || !reader.u8(optionCount) || optionCount == 0 ||
+        optionCount > kMaximumTargetOptions)
+    {
+        return false;
+    }
+    context.title.assign(reinterpret_cast<const char*>(title.data()), title.size());
+    context.options.clear();
+    context.options.reserve(optionCount);
+
+    std::unordered_set<std::uint32_t> optionIds;
+    for (std::uint8_t index = 0; index < optionCount; ++index)
+    {
+        TargetOption option;
+        std::uint8_t enabled{};
+        std::uint8_t labelBytes{};
+        if (!reader.u32(option.id) || !reader.u8(enabled) || enabled > 1 ||
+            !reader.u8(labelBytes) || labelBytes > kMaximumTargetLabelBytes)
+        {
+            return false;
+        }
+
+        std::span<const std::uint8_t> label;
+        if (!reader.raw(labelBytes, label) || option.id == 0 || !optionIds.insert(option.id).second)
+        {
+            return false;
+        }
+        option.enabled = enabled != 0;
+        option.label.assign(reinterpret_cast<const char*>(label.data()), label.size());
+        context.options.push_back(std::move(option));
+    }
+
+    if (context.contextId == 0 || context.targetId == 0 || reader.remaining() != 0)
+        return false;
+
+    if (context.lifetimeMilliseconds == 0)
+        context.lifetimeMilliseconds = kDefaultTargetLifetimeMilliseconds;
+    context.lifetimeMilliseconds =
+        std::min(context.lifetimeMilliseconds, kMaximumTargetLifetimeMilliseconds);
+    return true;
+}
+
+std::vector<std::uint8_t> encodeTargetClear(std::uint64_t contextId)
+{
+    Writer writer;
+    writer.u64(contextId);
+    return writer.take();
+}
+
+bool decodeTargetClear(std::span<const std::uint8_t> bytes, std::uint64_t& contextId)
+{
+    Reader reader(bytes);
+    return reader.u64(contextId) && reader.remaining() == 0;
+}
+
+std::vector<std::uint8_t> encodeTargetMode(const TargetMode& mode)
+{
+    Writer writer;
+    writer.u64(mode.contextId);
+    writer.u32(mode.targetId);
+    writer.u8(mode.opened ? 1 : 0);
+    return writer.take();
+}
+
+bool decodeTargetMode(std::span<const std::uint8_t> bytes, TargetMode& mode)
+{
+    Reader reader(bytes);
+    std::uint8_t opened{};
+    if (!reader.u64(mode.contextId) || !reader.u32(mode.targetId) || !reader.u8(opened) ||
+        opened > 1 || reader.remaining() != 0)
+    {
+        return false;
+    }
+    mode.opened = opened != 0;
+    return mode.contextId != 0 && mode.targetId != 0;
+}
+
+std::vector<std::uint8_t> encodeTargetSelection(const TargetSelection& selection)
+{
+    Writer writer;
+    writer.u64(selection.contextId);
+    writer.u32(selection.targetId);
+    writer.u32(selection.optionId);
+    return writer.take();
+}
+
+bool decodeTargetSelection(std::span<const std::uint8_t> bytes, TargetSelection& selection)
+{
+    Reader reader(bytes);
+    return reader.u64(selection.contextId) && reader.u32(selection.targetId) &&
+           reader.u32(selection.optionId) && reader.remaining() == 0 && selection.contextId != 0 &&
+           selection.targetId != 0 && selection.optionId != 0;
 }
 
 const char* toString(DecodeError error)

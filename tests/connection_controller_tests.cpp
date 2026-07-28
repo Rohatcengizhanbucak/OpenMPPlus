@@ -63,8 +63,8 @@ std::vector<std::uint8_t> welcomeFor(const omp_plus::protocol::Frame& hello,
     using namespace omp_plus::protocol;
 
     const ServerWelcome welcome{.serverVersion = kVersion,
-                                .acceptedCapabilities =
-                                    static_cast<std::uint64_t>(Capability::Diagnostics),
+                                .acceptedCapabilities = static_cast<std::uint64_t>(
+                                    Capability::Target | Capability::Diagnostics),
                                 .heartbeatMilliseconds = heartbeatMilliseconds};
     const FrameHeader header{.protocolVersion = kProtocolVersion,
                              .messageType = MessageType::Welcome,
@@ -152,4 +152,48 @@ void runConnectionControllerTests()
         OMP_REQUIRE(cyclingController.sessionId() == 0);
     }
     OMP_REQUIRE(cyclingController.diagnostics().handshakes == 100);
+
+    FakeTransport applicationTransport;
+    applicationTransport.snapshot = {
+        .available = true, .connected = true, .generation = 1, .profile = "test"};
+    ConnectionController applicationController(applicationTransport);
+    std::vector<Frame> applicationFrames;
+    applicationController.setApplicationHandler(
+        [&applicationFrames](const Frame& frame, ConnectionController::Clock::time_point)
+        { applicationFrames.push_back(frame); });
+    applicationController.start(start);
+    applicationController.tick(start);
+    const Frame applicationHello = decodeSent(applicationTransport, 0);
+    applicationTransport.incoming.push_back(welcomeFor(applicationHello, 500));
+    applicationController.tick(start + 1ms);
+    OMP_REQUIRE(applicationController.state() == ConnectionController::State::Ready);
+
+    const TargetContext target{.contextId = 77,
+                               .targetId = 88,
+                               .lifetimeMilliseconds = 1000,
+                               .flags = 0,
+                               .title = "Target",
+                               .options = {{.id = 1, .enabled = true, .label = "Use"}}};
+    const FrameHeader targetHeader{.protocolVersion = kProtocolVersion,
+                                   .messageType = MessageType::TargetContext,
+                                   .flags = 0,
+                                   .sessionId = 500,
+                                   .sequence = 1,
+                                   .requestId = 0};
+    applicationTransport.incoming.push_back(encodeFrame(targetHeader, encodeTargetContext(target)));
+    applicationController.tick(start + 2ms);
+    OMP_REQUIRE(applicationFrames.size() == 1);
+
+    applicationTransport.incoming.push_back(encodeFrame(targetHeader, encodeTargetContext(target)));
+    applicationController.tick(start + 3ms);
+    OMP_REQUIRE(applicationFrames.size() == 1);
+    OMP_REQUIRE(applicationController.diagnostics().framesRejected == 1);
+
+    const TargetMode mode{.contextId = 77, .targetId = 88, .opened = true};
+    OMP_REQUIRE(applicationController.sendApplication(MessageType::TargetMode,
+                                                      encodeTargetMode(mode), start + 4ms));
+    const Frame sentMode = decodeSent(applicationTransport, 1);
+    OMP_REQUIRE(sentMode.header.messageType == MessageType::TargetMode);
+    OMP_REQUIRE(sentMode.header.sessionId == 500);
+    OMP_REQUIRE(sentMode.header.sequence == 1);
 }

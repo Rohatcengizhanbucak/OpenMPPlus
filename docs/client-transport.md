@@ -29,16 +29,20 @@ waiting_for_transport -> handshaking -> ready
 Profil seçimi, güvenilir olmayan dosya sürüm metni yerine PE giriş noktasıyla
 yapılır.
 
-| İstemci profili | PE giriş noktası | samp info | RakClient alanı |
-| --- | ---: | ---: | ---: |
-| SA-MP 0.3.7-R1 | `0x31DF13` | `0x21A0F8` | `0x3C9` |
-| SA-MP 0.3.7-R3-1 | `0x0CC4D0` | `0x26E8DC` | `0x2C` |
-| SA-MP 0.3.7-R4 | `0x0CBCB0` | `0x26EA0C` | `0x2C` |
-| SA-MP 0.3.DL-R1 | `0x0FDB60` | `0x2ACA24` | `0x2C` |
+| İstemci profili | PE giriş noktası | samp info | RakClient alanı | Chat input |
+| --- | ---: | ---: | ---: | ---: |
+| SA-MP 0.3.7-R1 | `0x31DF13` | `0x21A0F8` | `0x3C9` | `0x21A0E8` |
+| SA-MP 0.3.7-R3-1 | `0x0CC4D0` | `0x26E8DC` | `0x2C` | `0x26E8CC` |
+| SA-MP 0.3.7-R4 | `0x0CBCB0` | `0x26EA0C` | `0x2C` | `0x26E9FC` |
+| SA-MP 0.3.DL-R1 | `0x0FDB60` | `0x2ACA24` | `0x2C` | `0x2ACA14` |
 
 28 RakClient vtable girdisinin tamamı okunabilir ve çalıştırılabilir bellek
 olarak doğrulanmadan RPC kaydı veya gönderimi yapılmaz. Bilinmeyen profilde ASI
 yüklenmeye devam eder fakat ağ katmanı pasif kalır.
+
+RPC gönderiminde vtable slot 25 BitStream overload'u, slot 26 raw-data overload'u
+olarak modellenir. Sıra ters çevrilirse frame belleği BitStream nesnesi sanılır ve
+SA-MP istemcisi ilk Hello paketinde geçersiz bellek okumasına düşer.
 
 28 Temmuz 2026 tarihinde bu makinedeki kurulum `0x0FDB60` giriş noktasıyla
 `SA-MP 0.3.DL-R1` profiline eşleşmiştir. Transport katmanı GTA executable içi

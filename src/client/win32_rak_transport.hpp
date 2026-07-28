@@ -24,6 +24,8 @@ class Win32RakTransport final : public IClientTransport
     [[nodiscard]] bool send(std::span<const std::uint8_t> frame) override;
     [[nodiscard]] bool receive(std::vector<std::uint8_t>& frame) override;
     void stop() noexcept override;
+    [[nodiscard]] bool isTextInputActive() const;
+    [[nodiscard]] static bool isGameFocused();
 
   private:
     struct PlayerId
@@ -75,9 +77,12 @@ class Win32RakTransport final : public IClientTransport
         virtual void RegisterAsRemoteProcedureCall(int*, RpcHandler) = 0;
         virtual void RegisterClassMemberRPC(int*, void*) = 0;
         virtual void UnregisterAsRemoteProcedureCall(int*) = 0;
-        virtual bool RPC(int*, const char*, unsigned int, int, int, char, bool) = 0;
-        virtual bool RPC(int*, void*, int, int, char, bool) = 0;
-        virtual bool RPC_(int*, void*, int, int, char, bool, NetworkId) = 0;
+        // SA-MP's RakClient vtable stores the BitStream overload before the raw-data overload.
+        // These names are intentionally distinct so overload resolution cannot select the wrong
+        // ABI slot.
+        virtual bool RPCBitStream(int*, void*, int, int, char, bool) = 0;
+        virtual bool RPCRaw(int*, const char*, unsigned int, int, int, char, bool) = 0;
+        virtual bool RPCTargeted(int*, void*, int, int, char, bool, NetworkId) = 0;
     };
 
     static void __cdecl onRpc(RpcParameters* parameters);
@@ -97,6 +102,7 @@ class Win32RakTransport final : public IClientTransport
     std::uint64_t generation_{};
     bool connected_{};
     bool registered_{};
+    bool firstSendLogged_{};
     int rpcId_{221};
     std::mutex queueMutex_;
     std::deque<std::vector<std::uint8_t>> queue_;

@@ -53,4 +53,38 @@ void runProtocolTests()
     OMP_REQUIRE(decodedWelcome.serverVersion == welcome.serverVersion);
     OMP_REQUIRE(decodedWelcome.acceptedCapabilities == welcome.acceptedCapabilities);
     OMP_REQUIRE(decodedWelcome.heartbeatMilliseconds == 2500);
+
+    const TargetContext target{.contextId = 999,
+                               .targetId = 42,
+                               .lifetimeMilliseconds = 1200,
+                               .flags = static_cast<std::uint16_t>(TargetFlag::DirectSelect),
+                               .title = "Demo Vehicle",
+                               .options = {{.id = 1, .enabled = true, .label = "Enter"},
+                                           {.id = 2, .enabled = false, .label = "Locked"}}};
+    const std::vector<std::uint8_t> targetPayload = encodeTargetContext(target);
+    TargetContext decodedTarget;
+    OMP_REQUIRE(decodeTargetContext(targetPayload, decodedTarget));
+    OMP_REQUIRE(decodedTarget == target);
+
+    std::vector<std::uint8_t> truncatedTarget = targetPayload;
+    truncatedTarget.pop_back();
+    OMP_REQUIRE(!decodeTargetContext(truncatedTarget, decodedTarget));
+
+    std::uint64_t clearContextId{};
+    OMP_REQUIRE(decodeTargetClear(encodeTargetClear(999), clearContextId));
+    OMP_REQUIRE(clearContextId == 999);
+
+    const TargetMode mode{.contextId = 999, .targetId = 42, .opened = true};
+    TargetMode decodedMode;
+    OMP_REQUIRE(decodeTargetMode(encodeTargetMode(mode), decodedMode));
+    OMP_REQUIRE(decodedMode.contextId == mode.contextId);
+    OMP_REQUIRE(decodedMode.targetId == mode.targetId);
+    OMP_REQUIRE(decodedMode.opened == mode.opened);
+
+    const TargetSelection selection{.contextId = 999, .targetId = 42, .optionId = 1};
+    TargetSelection decodedSelection;
+    OMP_REQUIRE(decodeTargetSelection(encodeTargetSelection(selection), decodedSelection));
+    OMP_REQUIRE(decodedSelection.contextId == selection.contextId);
+    OMP_REQUIRE(decodedSelection.targetId == selection.targetId);
+    OMP_REQUIRE(decodedSelection.optionId == selection.optionId);
 }

@@ -5,13 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <utility>
 
 namespace omp_plus
 {
 namespace
 {
-constexpr std::uint64_t kHelloRateKey = 1;
-constexpr std::uint64_t kPingRateKey = 2;
 constexpr std::size_t kMaximumFramesPerTick = 64;
 
 std::uint64_t clientCapabilities()
@@ -119,6 +118,37 @@ void ConnectionController::stop() noexcept
     resetSession(State::Stopped);
 }
 
+void ConnectionController::setApplicationHandler(ApplicationHandler handler)
+{
+    applicationHandler_ = std::move(handler);
+}
+
+bool ConnectionController::sendApplication(protocol::MessageType message,
+                                           std::span<const std::uint8_t> payload,
+                                           Clock::time_point now)
+{
+    if (state_ != State::Ready || sessionId_ == 0 ||
+        (message != protocol::MessageType::TargetMode &&
+         message != protocol::MessageType::TargetSelect))
+    {
+        return false;
+    }
+
+    const std::uint32_t sequence = nextSequence_++;
+    if (nextSequence_ == 0)
+        nextSequence_ = 1;
+    const protocol::FrameHeader header{.protocolVersion = protocol::kProtocolVersion,
+                                       .messageType = message,
+                                       .flags = 0,
+                                       .sessionId = sessionId_,
+                                       .sequence = sequence,
+                                       .requestId = nextRequestId_++};
+    const RateLimiter::Policy policy = message == protocol::MessageType::TargetMode
+                                           ? RateLimiter::Policy{8, std::chrono::seconds(1)}
+                                           : RateLimiter::Policy{4, std::chrono::seconds(1)};
+    return sendFrame(header, payload, policy, now);
+}
+
 ConnectionController::State ConnectionController::state() const
 {
     return state_;
@@ -151,6 +181,7 @@ void ConnectionController::resetSession(State nextState)
     acceptedCapabilities_ = 0;
     nextSequence_ = 1;
     helloRequestId_ = 0;
+    lastServerSequence_ = 0;
     heartbeatInterval_ = std::chrono::seconds(5);
     lastHello_.reset();
     lastPing_.reset();
@@ -199,6 +230,19 @@ void ConnectionController::handleFrame(std::span<const std::uint8_t> bytes, Cloc
         frame.header.sessionId == sessionId_ && frame.header.sequence > 0)
     {
         lastReceive_ = now;
+        diagnostics_.lastError = Error::None;
+        return;
+    }
+
+    if ((frame.header.messageType == protocol::MessageType::TargetContext ||
+         frame.header.messageType == protocol::MessageType::TargetClear) &&
+        state_ == State::Ready && frame.header.sessionId == sessionId_ &&
+        frame.header.sequence > lastServerSequence_ && applicationHandler_ &&
+        (acceptedCapabilities_ & static_cast<std::uint64_t>(protocol::Capability::Target)) != 0)
+    {
+        lastServerSequence_ = frame.header.sequence;
+        lastReceive_ = now;
+        applicationHandler_(frame, now);
         diagnostics_.lastError = Error::None;
         return;
     }
@@ -263,8 +307,7 @@ bool ConnectionController::sendFrame(const protocol::FrameHeader& header,
                                      std::span<const std::uint8_t> payload,
                                      RateLimiter::Policy policy, Clock::time_point now)
 {
-    const std::uint64_t rateKey =
-        header.messageType == protocol::MessageType::Hello ? kHelloRateKey : kPingRateKey;
+    const std::uint64_t rateKey = static_cast<std::uint16_t>(header.messageType);
     if (!rateLimiter_.allow(rateKey, policy, now))
     {
         ++diagnostics_.rateLimited;

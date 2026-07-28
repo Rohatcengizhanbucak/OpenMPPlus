@@ -132,9 +132,19 @@ bool Win32RakTransport::send(std::span<const std::uint8_t> frame)
         return false;
     }
 
-    return client_->RPC(&rpcId_, reinterpret_cast<const char*>(frame.data()),
-                        static_cast<unsigned int>(frame.size() * 8U), kHighPriority,
-                        kReliableOrdered, 0, false);
+    if (!firstSendLogged_)
+        ClientLog::instance().write("Sending first frame through raw RPC vtable slot 26.");
+
+    const bool sent = client_->RPCRaw(&rpcId_, reinterpret_cast<const char*>(frame.data()),
+                                      static_cast<unsigned int>(frame.size() * 8U), kHighPriority,
+                                      kReliableOrdered, 0, false);
+    if (!firstSendLogged_)
+    {
+        ClientLog::instance().write(sent ? "First raw RPC send completed."
+                                         : "First raw RPC send returned failure.");
+        firstSendLogged_ = true;
+    }
+    return sent;
 }
 
 bool Win32RakTransport::receive(std::vector<std::uint8_t>& frame)
@@ -155,6 +165,34 @@ void Win32RakTransport::stop() noexcept
     generation_ = 0;
     std::lock_guard lock(queueMutex_);
     queue_.clear();
+}
+
+bool Win32RakTransport::isTextInputActive() const
+{
+    const HMODULE module = GetModuleHandleW(L"samp.dll");
+    if (!module || !profile_)
+        return false;
+
+    const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(module);
+    std::uintptr_t inputInfo{};
+    std::uintptr_t editBox{};
+    if (!readPointer(base + profile_->chatInputInfoOffset, inputInfo) ||
+        !readPointer(inputInfo + 0x8U, editBox) || !canRead(editBox + 0x4U, 1))
+    {
+        return false;
+    }
+    return *reinterpret_cast<const std::uint8_t*>(editBox + 0x4U) != 0;
+}
+
+bool Win32RakTransport::isGameFocused()
+{
+    const HWND foreground = GetForegroundWindow();
+    if (!foreground)
+        return false;
+
+    DWORD processId{};
+    GetWindowThreadProcessId(foreground, &processId);
+    return processId == GetCurrentProcessId();
 }
 
 void __cdecl Win32RakTransport::onRpc(RpcParameters* parameters)
@@ -196,6 +234,7 @@ void Win32RakTransport::detach() noexcept
     client_ = nullptr;
     connected_ = false;
     registered_ = false;
+    firstSendLogged_ = false;
 }
 
 std::uint32_t Win32RakTransport::imageEntryPoint(std::uintptr_t base)

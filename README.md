@@ -56,17 +56,17 @@ out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
 
 Mimari ayrıntıları için [docs/architecture.md](docs/architecture.md) dosyasına
 bakın. İstemci bağlantı matrisi ve güvenlik sınırları
-[docs/client-transport.md](docs/client-transport.md) içinde, milestone planı
+[docs/client-transport.md](docs/client-transport.md) içinde, target güven modeli
+[docs/target-interaction.md](docs/target-interaction.md) içinde, milestone planı
 [ROADMAP.md](ROADMAP.md) içinde tutulur.
 
 ## Mevcut aşama
 
-`0.2.0-client-transport`: ASI otomatik bootstrap, mevcut oyun bağlantısına
-RakClient RPC adaptörü, session handshake, reconnect, heartbeat, rate limit ve
-kalıcı ağ tanılaması.
+`0.3.1-target`: Server-owned süreli target context'i, tek kullanımlık doğrulanmış
+selection, Pawn API'si ve input lease güvenliği.
 
-Sıradaki dikey dilim, sunucudan açılan ve session doğrulamasıyla geri dönen
-küçük bir target interaction akışıdır.
+Sıradaki aşama, target snapshot'ını kullanan D3D9/RmlUi render ve data model
+katmanıdır.
 
 Minimal Pawn kullanımı:
 

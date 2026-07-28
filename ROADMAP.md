@@ -211,13 +211,37 @@ dizinlerle birebir eşleştirildi.
 
 ## 0.6 — Release platform
 
-- [ ] Signed manifest
-- [ ] Stable ve canary kanalları
-- [ ] Atomic update ve rollback
-- [ ] Component/client uyumluluk tablosu
-- [ ] Source, storage ve live hash doğrulaması
+- [x] Signed manifest
+- [x] Stable ve canary kanalları
+- [x] Atomic update ve rollback
+- [x] Component/client uyumluluk tablosu
+- [x] Source, storage ve live hash doğrulaması
 
 Çıkış kapısı: Eksik veya geçersiz imzalı paket kurulmadan reddedilmelidir.
+
+0.6.0 ilerlemesi: Release manifest'i paket dosyalarının scope, güvenli göreli yol,
+boyut ve SHA-256 değerlerini taşır; exact manifest byte'ları en az RSA-3072
+trusted key ile imzalanır. Public key paketten güven kaynağı olarak okunmaz,
+kurucuya ayrı `TrustedPublicKeyPath` ile verilir ve fingerprint manifest ile
+eşleştirilir. Stable/canary kanal dizinleri değiştirilemez sürüm kökleri kullanır
+ve beklenen kanal kurulmadan önce doğrulanır.
+
+Kurucu client ve server köklerinde aynı volume üzerinde stage/backup hazırlar,
+orijinal dosyaları işlem günlüğüyle korur ve herhangi bir apply veya son-hash
+hatasında ters sırayla otomatik geri alır. Commit edilmiş işlem ayrıca bağımsız
+restore komutuyla geri sarılabilir. Compatibility tablosu protocol, client,
+component, GTA, SA-MP ve open.mp sınırlarını kanal bazında tanımlar. Otomatik
+release testi; manifest/payload tahrifi, yanlış kanal, path traversal, immutable
+release, source-storage-live hash eşitliği, başarılı kurulum, manuel rollback ve
+yarıda hata sonrası otomatik rollback senaryolarını kapsar.
+
+Canlı doğrulama: Gerçek Win32 ASI, component, Pawn AMX ve UI assetlerinden dokuz
+artifact'lı `canary/0.6.0` paketi yerel RSA-3072 doğrulama anahtarıyla imzalandı.
+Transactional installer önceki 0.5 dosyalarını backup'a taşıyıp paketi iki canlı
+köke uyguladı. İmza, storage, source ve live kapılarının tamamı `valid` döndü;
+yeniden başlatılan sunucu `OpenMP+ (0.6.0.0)` component'ini yükledi ve port 7777
+üzerinde foundation-ready durumuna ulaştı. Bu paket veya anahtar GitHub'a
+yayınlanmadı.
 
 ## 1.0 — Stable platform
 

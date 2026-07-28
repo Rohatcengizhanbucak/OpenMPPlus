@@ -121,6 +121,7 @@ callback öncesinde tüketir.
 
 ## Sıradaki aşamalar
 
-1. Signed manifest ve rollback destekli yayın zinciri
-2. Stable/canary kanal uyumluluk tablosu
+1. Kararlı Pawn API ve geriye uyumluluk politikası
+2. Target, UI ve Vehicle modüllerinin 1.0 sözleşmesi
+3. Crash diagnostics ve tam entegrasyon test paketi
 3. 1.0 Pawn API ve geriye uyumluluk politikası

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.5.0
+    VERSION 0.6.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -264,6 +264,21 @@ if(BUILD_TESTING)
                 $<TARGET_FILE:openmp_plus_client>
                 "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/ui"
                 "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/licenses"
+        )
+    endif()
+
+    if(WIN32)
+        find_program(OPENMP_PLUS_POWERSHELL_EXECUTABLE
+            NAMES powershell pwsh
+            REQUIRED
+        )
+        add_test(
+            NAME openmp_plus_release_pipeline
+            COMMAND "${OPENMP_PLUS_POWERSHELL_EXECUTABLE}"
+                -NoProfile
+                -ExecutionPolicy Bypass
+                -File "${CMAKE_CURRENT_SOURCE_DIR}/tests/release_pipeline_tests.ps1"
+                -SourceRoot "${CMAKE_CURRENT_SOURCE_DIR}"
         )
     endif()
 endif()

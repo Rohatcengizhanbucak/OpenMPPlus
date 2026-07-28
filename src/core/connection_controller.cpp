@@ -23,6 +23,11 @@ std::uint64_t clientCapabilities()
 }
 } // namespace
 
+ConnectionController::ConnectionController(IClientTransport& transport)
+    : ConnectionController(transport, Config{})
+{
+}
+
 ConnectionController::ConnectionController(IClientTransport& transport, Config config)
     : transport_(transport), config_(config)
 {

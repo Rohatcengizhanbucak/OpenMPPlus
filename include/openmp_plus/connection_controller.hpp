@@ -55,7 +55,8 @@ class ConnectionController
         Error lastError{Error::None};
     };
 
-    explicit ConnectionController(IClientTransport& transport, Config config = {});
+    explicit ConnectionController(IClientTransport& transport);
+    ConnectionController(IClientTransport& transport, Config config);
 
     void start(Clock::time_point now = Clock::now());
     void tick(Clock::time_point now = Clock::now());

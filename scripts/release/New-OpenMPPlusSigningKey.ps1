@@ -29,7 +29,24 @@ try {
         [System.Security.AccessControl.FileSystemRights]::FullControl,
         [System.Security.AccessControl.AccessControlType]::Allow)
     [void]$privateAcl.AddAccessRule($privateRule)
-    Set-Acl -LiteralPath $PrivateKeyPath -AclObject $privateAcl
+    $privateKeyFullPath = [System.IO.Path]::GetFullPath($PrivateKeyPath)
+    $fileSystemAclExtensions = 'System.IO.FileSystemAclExtensions' -as [type]
+    if ($null -eq $fileSystemAclExtensions) {
+        [System.IO.File]::SetAccessControl($privateKeyFullPath, $privateAcl)
+    }
+    else {
+        $privateKeyFile = [System.IO.FileInfo]::new($privateKeyFullPath)
+        $setAccessControl = $fileSystemAclExtensions.GetMethod(
+            'SetAccessControl',
+            [type[]]@(
+                [System.IO.FileInfo],
+                [System.Security.AccessControl.FileSecurity]
+            ))
+        if ($null -eq $setAccessControl) {
+            throw 'The current PowerShell host cannot secure the private key ACL.'
+        }
+        [void]$setAccessControl.Invoke($null, @($privateKeyFile, $privateAcl))
+    }
 }
 finally {
     $rsa.Dispose()

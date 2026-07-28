@@ -18,39 +18,142 @@ yükleme testi başarılı olmalıdır.
 
 ## 0.2 — Client transport
 
-- [ ] Desteklenen GTA/open.mp sürüm matrisi
-- [ ] Game adapter ve adres çözümleme
-- [ ] Mevcut oyun bağlantısına RPC adapter'ı
-- [ ] Reconnect ve heartbeat
-- [ ] Paket başına rate limit
-- [ ] Network diagnostics
+- [x] Desteklenen GTA/open.mp sürüm matrisi
+- [x] Game adapter ve adres çözümleme
+- [x] Mevcut oyun bağlantısına RPC adapter'ı
+- [x] Reconnect ve heartbeat
+- [x] Paket başına rate limit
+- [x] Network diagnostics
 
 Çıkış kapısı: Yüz ardışık connect/disconnect döngüsünde stale session veya
 ikinci ağ bağlantısı oluşmamalıdır.
 
+Doğrulama: Durum makinesi yüz ardışık döngü testinden geçer. Win32 adaptörü
+ayrı socket açmaz ve yalnızca oyunun mevcut RakClient nesline bağlanır.
+
 ## 0.3 — Target vertical slice
 
-- [ ] Server-owned target context
-- [ ] Süreli option listesi
-- [ ] Prompt ve modal menu ayrımı
-- [ ] Movement, chat, focus ve ESC davranışları
-- [ ] Pawn callback
-- [ ] Bozuk/stale selection testleri
+- [x] Server-owned target context
+- [x] Süreli option listesi
+- [x] Prompt ve modal menu ayrımı
+- [x] Modal input, chat, focus ve ESC davranışları
+- [x] Pawn callback
+- [x] Bozuk/stale selection testleri
 
 Çıkış kapısı: Hiçbir kapanış yolunda keyboard, mouse veya game-controls lease'i
 takılı kalmamalıdır.
 
+Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi chat, focus, ESC,
+sağ tık, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
+Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
+
+0.3.2 düzeltmesi: SA-MP RakClient vtable içindeki raw-data ve BitStream RPC
+overload sırası gerçek istemci ABI düzeniyle eşleştirildi; gönderim sahiplik
+almayan ABI-uyumlu BitStream görünümüne geçirildi. Ham frame'in BitStream gibi
+yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyordu.
+
 ## 0.4 — UI runtime
 
-- [ ] D3D9 render backend
-- [ ] RmlUi context ve asset katmanı
-- [ ] Data model binding
-- [ ] Event bridge
-- [ ] DPI ve safe-zone ölçekleme
+- [x] D3D9 render backend
+- [x] RmlUi context ve asset katmanı
+- [x] Data model binding
+- [x] Event bridge
+- [x] Modal input ownership ve GTA kontrol izolasyonu
+- [x] DPI ve safe-zone ölçekleme
 - [ ] Localization
 - [ ] Geliştirme debugger'ı
 
 Çıkış kapısı: Aynı runtime passive HUD, toast ve modal document üretebilmelidir.
+
+D3D9 backend GTA SA 1.0 US cihazını bekler; cihaz nesnesinin vtable kopyasında
+`Reset`, `Present` ve `EndScene` çağrılarını yakalar. Render callback'leri oyun
+state block'u ile yalıtılır, device-lost/reset bildirimleri aynı yaşam döngüsünden
+geçer ve modül kapanırken yalnızca hâlâ kendisine ait hook'u geri yükler.
+
+RmlUi Core ve FreeType sabit commit'lerden statik bağlanır. İlk oyun frame'inde
+tek context oluşturulur; paketli RML, RCSS ve font dosyaları yalnızca ASI
+yanındaki `openmp-plus/ui` kökünden okunur. Yol çözümleyici mutlak yolları,
+üst-dizin geçişlerini ve bozuk girdileri reddeder. Pasif foundation document,
+aynı D3D9 state-block sözleşmesi içinde update/render edilir.
+
+0.4.2 düzeltmesi: Gameplay'in `2048x1024` ara render target'ı UI çiziminden
+çıkarıldı. RmlUi yalnız implicit swap-chain backbuffer'ı `1920x1080` aktifken
+çizilir; böylece gameplay ve ESC görünümünde overlay tek kopya kalır.
+
+0.4.3 düzeltmesi: Passive RmlUi document artık transport `ready` olmadan, oyuncu
+dünyası/HUD hazır değilken veya GTA ana menü, pause ya da front-end menüsündeyken
+gösterilmez. ESC ile pause açıldığında document gizlenir, oyuna dönünce yeniden
+gösterilir; GTA durum belleği okunamazsa görünürlük güvenli biçimde kapalı kalır.
+
+0.4.4 ilerlemesi: Server-owned `TargetController::Snapshot`, transport worker'dan
+render thread'ine kilitli bir snapshot köprüsüyle taşınır. RmlUi `openmp_plus`
+data model'i runtime durumu, target/context kimlikleri, başlık, prompt/menu durumu
+ve seçenek dizisini bağlar. `foundation.rml` artık bu veriden passive prompt ve
+salt-okunur modal seçenek görünümü üretir; aksiyon event'leri bir sonraki Event
+Bridge maddesinin kapsamındadır.
+
+0.4.5 ilerlemesi: RmlUi `target_select` callback'i render thread'inde controller
+veya network nesnesine dokunmaz; kimlikleri en fazla 16 öğelik bir komut kuyruğuna
+yazar. Transport worker menünün hâlâ açık olduğunu, context/target kimliklerini ve
+option durumunu kendi güncel snapshot'ından yeniden doğrular; yalnız geçerli seçim
+`TARGET_SELECT` paketine dönüşür. Modal açılışta Win32 fare konumu RmlUi context'ine
+aktarılır, cursor görünür ve serbest hâle getirilir; kapanış, focus/ESC, visibility
+ve shutdown yolları cursor/clip durumunu geri yükler.
+
+Canlı doğrulama: GTA SA 1.0 US oturumunda `/omptarget` ile yayınlanan context
+ALT ile modal duruma geçti. Sol tık RmlUi tarafından `option=1` olarak kuyruğa
+alındı, transport worker aynı context/target/option üçlüsünü kabul etti ve server
+seçimi tükettikten sonra `TARGET_CLEAR` döndürdü. Menü kapanışında modal cursor
+durumu ve input lease'i aynı frame zincirinde bırakıldı.
+
+0.4.6 düzeltmesi: Modal görünürken GTA SA 1.0 US `CPad::UpdatePads` çıkışındaki
+pad, keyboard ve mouse state'i nötrlenir; kapanıştan sonra dört frame geçiş
+temizliği uygulanır. ESC, ALT ve fare tuşları fiziksel olarak bırakılmadan bu
+geçiş başlamaz. GTA executable içindeki `SetCursorPos` import'u yalnız modal
+ömrü boyunca korunur, bu nedenle oyun cursor'u merkeze çekemez ve tıklama kameraya
+gitmez. ESC ham input'ta target controller tarafından tüketilirken nötrlenen oyun
+state'i pause menüsüne ulaşmaz. WASD/hareket tuşları artık modal context'i kapatmaz;
+örnek target süresi 30 saniyeye çıkarılmıştır.
+
+0.4.7 düzeltmesi: Modal kapanışında yalnız runtime'ın yaptığı `ShowCursor`
+artışlarını geri almak yeterli değildi; oyun veya başka bir mod sayaç değerini
+modal ömründe değiştirdiğinde Win32 cursor'u görünür kalabiliyordu. Kapanışa
+foreground GTA penceresinde cursor sayacını gizli değere indirme, cursor'u client
+merkezine taşıma, null cursor uygulama ve önceki clip alanını geri yükleme
+eklendi. Bu sürüm Win32 sahipliğini temizledi, ancak sonraki canlı test SA-MP'nin
+ayrı Direct3D cursor modunun açık kalabildiğini ortaya çıkardı.
+
+0.4.8 düzeltmesi: Canlı test 0.4.7'nin Win32 cursor sayacını kapatmasına rağmen
+SA-MP'nin Direct3D cursor modunun açık kalabildiğini gösterdi. DL-R1 için giriş
+noktası, `CGame` referansı ve `SetCursorMode` prologue imzası doğrulanan bir
+cursor bridge eklendi. Target modalı yalnız SA-MP cursor modu boşta olduğunda
+mode 2 sahipliği alır; kapanışta sahiplik hâlâ kendisindeyse mode 0'a immediate
+olarak döner. Profil, imza, `CGame` veya mevcut cursor modu doğrulanamazsa sabit
+offset çağrısı yapılmaz ve Win32/D3D fallback kullanılır.
+
+0.4.9 düzeltmesi: RmlUi'nin `cursor: pointer` hover stili Win32
+`SetCursor(IDC_HAND)` çağrısıyla SA-MP'nin Direct3D cursor'unu görsel olarak
+ezebiliyordu. SA-MP cursor bridge modal sahipliğini aldığı sürece RmlUi sistem
+arayüzünün native cursor güncellemeleri durdurulur; hover ve disabled durumları
+artık aynı SA-MP cursor'unu korur. Modal kapanışından sonra gerçekleşen hover
+reset'i de native cursor'a ulaşamaz. RmlUi cursor güncellemelerine yalnız fallback
+modal gerçekten açıkken izin verilir.
+
+0.4.10 görünüm iyileştirmesi: Etkin target seçenekleri hover sırasında daha açık
+turkuaz arka plan, belirgin çerçeve ve parlak index rozeti kullanır. Normal durumda
+aynı kalınlıkta saydam çerçeve bulunduğu için hover geçişi yerleşimi oynatmaz;
+disabled seçenekler bu efekti almaz.
+
+0.4.11 ilerlemesi: Runtime GTA sürecinin DPI farkındalık modunu değiştirmeden
+pencere DPI değerini ve backbuffer/client oranını okur. RmlUi DP oranı bu iki
+ölçeğin güvenli büyüğünden üretilir ve aşırı değerler sınırlandırılır. Document
+içindeki tek `safe-zone` kökü kısa kenar overscan payını ve 16:9'dan geniş
+backbuffer'larda merkezlenmiş yatay koruma alanını kullanır. Hesaplama saf core
+fonksiyonu olarak 1080p, yüksek DPI, DPI virtualization, ultrawide ve uç oran
+testleriyle doğrulanır. Top-right diagnostic badge GTA silah/para HUD alanını
+ayrıca rezerve eder. Canlı 1920x1080 / 120 DPI oturumu `dpRatio=1.25` ve
+`safe=27,27,27,27` üretti; rozet GTA HUD alanından ayrıldı, target modalı SA-MP
+cursor mode 2 sahipliğini korudu ve kapanışta mode 0'a temiz biçimde döndü.
 
 ## 0.5 — Server-authoritative UI
 

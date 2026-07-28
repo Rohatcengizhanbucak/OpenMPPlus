@@ -3,10 +3,63 @@
 #include "openmp_plus/version.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 
 namespace omp_plus::server
 {
+namespace
+{
+using namespace std::chrono_literals;
+
+constexpr auto kMaximumSessionIdle = 15s;
+
+bool versionAtLeast(Version version, Version minimum)
+{
+    if (version.major != minimum.major)
+        return version.major > minimum.major;
+    if (version.minor != minimum.minor)
+        return version.minor > minimum.minor;
+    return version.patch >= minimum.patch;
+}
+
+std::uint64_t rateKey(int playerId, protocol::MessageType message)
+{
+    return static_cast<std::uint64_t>(static_cast<std::uint32_t>(playerId)) << 16U |
+           static_cast<std::uint16_t>(message);
+}
+
+RateLimiter::Policy ratePolicy(protocol::MessageType message)
+{
+    switch (message)
+    {
+    case protocol::MessageType::Hello:
+        return {4, 10s};
+    case protocol::MessageType::Ping:
+        return {12, 10s};
+    case protocol::MessageType::TargetMode:
+        return {20, 10s};
+    case protocol::MessageType::TargetSelect:
+        return {6, 10s};
+    default:
+        return {1, 10s};
+    }
+}
+
+void clearPlayerRateLimits(RateLimiter& limiter, int playerId)
+{
+    limiter.erase(rateKey(playerId, protocol::MessageType::Hello));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Welcome));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Ping));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Pong));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Error));
+    limiter.erase(rateKey(playerId, protocol::MessageType::TargetContext));
+    limiter.erase(rateKey(playerId, protocol::MessageType::TargetClear));
+    limiter.erase(rateKey(playerId, protocol::MessageType::TargetMode));
+    limiter.erase(rateKey(playerId, protocol::MessageType::TargetSelect));
+}
+} // namespace
+
 OpenMPPlusComponent* OpenMPPlusComponent::instance_{};
 
 OpenMPPlusComponent::OpenMPPlusComponent()
@@ -82,16 +135,22 @@ void OpenMPPlusComponent::free()
 void OpenMPPlusComponent::reset()
 {
     sessions_.clear();
+    targets_.clearAll();
+    rateLimiter_.clear();
 }
 
 void OpenMPPlusComponent::onPlayerConnect(IPlayer& player)
 {
     sessions_.end(player.getID());
+    static_cast<void>(targets_.clear(player.getID()));
+    clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
 void OpenMPPlusComponent::onPlayerDisconnect(IPlayer& player, PeerDisconnectReason)
 {
     sessions_.end(player.getID());
+    static_cast<void>(targets_.clear(player.getID()));
+    clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
 void OpenMPPlusComponent::onAmxLoad(IPawnScript& script)
@@ -126,12 +185,25 @@ bool OpenMPPlusComponent::onReceive(IPlayer& player, NetworkBitStream& stream)
         return false;
     }
 
+    sessions_.expireOlderThan(kMaximumSessionIdle);
+    if (!rateLimiter_.allow(rateKey(player.getID(), decoded.frame.header.messageType),
+                            ratePolicy(decoded.frame.header.messageType)))
+    {
+        core_->printLn("[OpenMP+] Rate limit rejected player %d message %u.", player.getID(),
+                       static_cast<unsigned>(decoded.frame.header.messageType));
+        return false;
+    }
+
     switch (decoded.frame.header.messageType)
     {
     case protocol::MessageType::Hello:
         return handleHello(player, decoded.frame);
     case protocol::MessageType::Ping:
         return handlePing(player, decoded.frame);
+    case protocol::MessageType::TargetMode:
+        return handleTargetMode(player, decoded.frame);
+    case protocol::MessageType::TargetSelect:
+        return handleTargetSelection(player, decoded.frame);
     default:
         return false;
     }
@@ -139,7 +211,81 @@ bool OpenMPPlusComponent::onReceive(IPlayer& player, NetworkBitStream& stream)
 
 bool OpenMPPlusComponent::isReady(int playerId) const
 {
-    return sessions_.isReady(playerId);
+    return sessions_.isReady(playerId, kMaximumSessionIdle);
+}
+
+bool OpenMPPlusComponent::beginTarget(int playerId, std::uint32_t targetId, std::string title,
+                                      std::uint16_t lifetimeMilliseconds, std::uint16_t flags)
+{
+    if (!isReady(playerId))
+        return false;
+    const std::optional<SessionRegistry::Session> session = sessions_.get(playerId);
+    if (!session ||
+        (session->capabilities & static_cast<std::uint64_t>(protocol::Capability::Target)) == 0)
+    {
+        return false;
+    }
+    return targets_.begin(playerId, targetId, std::move(title), lifetimeMilliseconds, flags);
+}
+
+bool OpenMPPlusComponent::addTargetOption(int playerId, std::uint32_t targetId,
+                                          protocol::TargetOption option)
+{
+    return targets_.addOption(playerId, targetId, std::move(option));
+}
+
+bool OpenMPPlusComponent::publishTarget(int playerId, std::uint32_t targetId)
+{
+    if (!core_ || !isReady(playerId))
+        return false;
+    IPlayer* player = core_->getPlayers().get(playerId);
+    const std::optional<protocol::TargetContext> context = targets_.publish(playerId, targetId);
+    if (!player || !context)
+        return false;
+
+    const std::vector<std::uint8_t> payload = protocol::encodeTargetContext(*context);
+    if (sendApplicationFrame(*player, protocol::MessageType::TargetContext, payload))
+        return true;
+
+    static_cast<void>(targets_.clear(playerId));
+    return false;
+}
+
+bool OpenMPPlusComponent::clearTarget(int playerId)
+{
+    if (!core_)
+        return false;
+    IPlayer* player = core_->getPlayers().get(playerId);
+    if (!player || !isReady(playerId))
+        return false;
+
+    const std::uint64_t contextId = targets_.clear(playerId).value_or(0);
+    const std::vector<std::uint8_t> payload = protocol::encodeTargetClear(contextId);
+    return sendApplicationFrame(*player, protocol::MessageType::TargetClear, payload);
+}
+
+std::string OpenMPPlusComponent::pawnString(AMX* amx, cell address, std::size_t maximumBytes) const
+{
+    const auto iterator = std::find_if(scripts_.begin(), scripts_.end(), [amx](IPawnScript* script)
+                                       { return script && script->GetAMX() == amx; });
+    if (iterator == scripts_.end())
+        return {};
+
+    cell* physical{};
+    int length{};
+    IPawnScript* script = *iterator;
+    if (script->GetAddr(address, &physical) != AMX_ERR_NONE || !physical ||
+        script->StrLen(physical, &length) != AMX_ERR_NONE || length < 0)
+    {
+        return {};
+    }
+
+    const std::size_t bounded =
+        std::min<std::size_t>(static_cast<std::size_t>(length), maximumBytes);
+    std::vector<char> buffer(bounded + 1);
+    if (script->GetString(buffer.data(), physical, false, buffer.size()) != AMX_ERR_NONE)
+        return {};
+    return std::string(buffer.data(), bounded);
 }
 
 bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& frame)
@@ -155,7 +301,10 @@ bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& fr
         protocol::Capability::Target | protocol::Capability::UserInterface |
         protocol::Capability::Diagnostics);
 
-    const std::uint64_t accepted = hello.capabilities & serverCapabilities;
+    std::uint64_t accepted = hello.capabilities & serverCapabilities;
+    if (!versionAtLeast(hello.clientVersion, {0, 3, 0}))
+        accepted &= ~static_cast<std::uint64_t>(protocol::Capability::Target);
+    static_cast<void>(targets_.clear(player.getID()));
     const SessionRegistry::Session session = sessions_.begin(player.getID(), accepted);
 
     const protocol::ServerWelcome welcome{
@@ -192,6 +341,65 @@ bool OpenMPPlusComponent::handlePing(IPlayer& player, const protocol::Frame& fra
     return sendFrame(player, response, frame.payload);
 }
 
+bool OpenMPPlusComponent::handleTargetMode(IPlayer& player, const protocol::Frame& frame)
+{
+    if (sessions_.validate(player.getID(), frame.header.sessionId, frame.header.sequence) !=
+        SessionRegistry::Validation::Accepted)
+    {
+        return false;
+    }
+
+    protocol::TargetMode mode;
+    if (!protocol::decodeTargetMode(frame.payload, mode) ||
+        targets_.validateContext(player.getID(), mode.contextId, mode.targetId) !=
+            TargetRegistry::Validation::Accepted)
+    {
+        return false;
+    }
+
+    notifyTargetMode(player.getID(), mode.targetId, mode.opened);
+    return true;
+}
+
+bool OpenMPPlusComponent::handleTargetSelection(IPlayer& player, const protocol::Frame& frame)
+{
+    if (sessions_.validate(player.getID(), frame.header.sessionId, frame.header.sequence) !=
+        SessionRegistry::Validation::Accepted)
+    {
+        return false;
+    }
+
+    protocol::TargetSelection selection;
+    if (!protocol::decodeTargetSelection(frame.payload, selection))
+        return false;
+
+    const TargetRegistry::SelectionResult result = targets_.select(player.getID(), selection);
+    if (result.validation != TargetRegistry::Validation::Accepted)
+        return false;
+
+    static_cast<void>(sendApplicationFrame(player, protocol::MessageType::TargetClear,
+                                           protocol::encodeTargetClear(selection.contextId)));
+    notifyTargetSelection(player.getID(), selection.targetId, selection.optionId);
+    return true;
+}
+
+bool OpenMPPlusComponent::sendApplicationFrame(IPlayer& player, protocol::MessageType message,
+                                               std::span<const std::uint8_t> payload)
+{
+    const std::optional<SessionRegistry::Session> session = sessions_.get(player.getID());
+    const std::optional<std::uint32_t> sequence = sessions_.nextOutboundSequence(player.getID());
+    if (!session || !sequence)
+        return false;
+
+    const protocol::FrameHeader header{.protocolVersion = protocol::kProtocolVersion,
+                                       .messageType = message,
+                                       .flags = 0,
+                                       .sessionId = session->id,
+                                       .sequence = *sequence,
+                                       .requestId = 0};
+    return sendFrame(player, header, payload);
+}
+
 bool OpenMPPlusComponent::sendFrame(IPlayer& player, const protocol::FrameHeader& header,
                                     std::span<const std::uint8_t> payload)
 {
@@ -206,6 +414,33 @@ void OpenMPPlusComponent::notifyReady(int playerId)
         int publicIndex{};
         if (script->FindPublic("OnPlayerOpenMPPlusReady", &publicIndex) == AMX_ERR_NONE)
             script->Call("OnPlayerOpenMPPlusReady", DefaultReturnValue_True, playerId);
+    }
+}
+
+void OpenMPPlusComponent::notifyTargetMode(int playerId, std::uint32_t targetId, bool opened)
+{
+    for (IPawnScript* script : scripts_)
+    {
+        int publicIndex{};
+        if (script->FindPublic("OnPlayerOpenMPPlusTargetMode", &publicIndex) == AMX_ERR_NONE)
+        {
+            script->Call("OnPlayerOpenMPPlusTargetMode", DefaultReturnValue_True, playerId,
+                         static_cast<int>(targetId), opened ? 1 : 0);
+        }
+    }
+}
+
+void OpenMPPlusComponent::notifyTargetSelection(int playerId, std::uint32_t targetId,
+                                                std::uint32_t optionId)
+{
+    for (IPawnScript* script : scripts_)
+    {
+        int publicIndex{};
+        if (script->FindPublic("OnPlayerOpenMPPlusTargetSelect", &publicIndex) == AMX_ERR_NONE)
+        {
+            script->Call("OnPlayerOpenMPPlusTargetSelect", DefaultReturnValue_True, playerId,
+                         static_cast<int>(targetId), static_cast<int>(optionId));
+        }
     }
 }
 } // namespace omp_plus::server

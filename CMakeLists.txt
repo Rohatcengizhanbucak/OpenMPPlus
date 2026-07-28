@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.1.0
+    VERSION 0.4.11
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -45,9 +45,17 @@ target_include_directories(openmp_plus_protocol PUBLIC include)
 openmp_plus_target_defaults(openmp_plus_protocol)
 
 add_library(openmp_plus_core STATIC
+    src/core/asset_store.cpp
+    src/core/connection_controller.cpp
     src/core/input_manager.cpp
+    src/core/rate_limiter.cpp
     src/core/runtime.cpp
+    src/core/samp_profile.cpp
     src/core/session_registry.cpp
+    src/core/target_controller.cpp
+    src/core/target_ui_model.cpp
+    src/core/target_registry.cpp
+    src/core/ui_scaling.cpp
 )
 target_include_directories(openmp_plus_core PUBLIC include)
 target_link_libraries(openmp_plus_core PUBLIC openmp_plus_protocol)
@@ -57,13 +65,56 @@ if(OPENMP_PLUS_BUILD_CLIENT)
     if(NOT WIN32)
         message(FATAL_ERROR "The client library currently supports Windows only.")
     endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+        message(FATAL_ERROR "The GTA: San Andreas client library must be built for Win32.")
+    endif()
+
+    set(BUILD_SHARED_LIBS OFF)
+    set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        freetype
+        GIT_REPOSITORY https://github.com/freetype/freetype.git
+        GIT_TAG 534ad3456055ee1f65ecde3bcf22a656a31514d1
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(freetype)
+    if(NOT TARGET Freetype::Freetype)
+        add_library(Freetype::Freetype ALIAS freetype)
+    endif()
+
+    set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(RMLUI_FONT_ENGINE freetype CACHE STRING "" FORCE)
+    set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_COMPILER_OPTIONS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        rmlui
+        GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
+        GIT_TAG d3d5793ca4caba7e14e368186acc2c6a5233af98
+        GIT_SHALLOW FALSE
+    )
+    FetchContent_MakeAvailable(rmlui)
 
     add_library(openmp_plus_client SHARED
+        src/client/client_log.cpp
         src/client/client_runtime.cpp
+        src/client/d3d9_render_backend.cpp
         src/client/dllmain.cpp
+        src/client/game_input_module.cpp
+        src/client/gta_ui_state.cpp
+        src/client/rmlui_d3d9_renderer.cpp
+        src/client/rmlui_interfaces.cpp
+        src/client/rmlui_runtime.cpp
+        src/client/samp_cursor_bridge.cpp
+        src/client/transport_module.cpp
+        src/client/win32_rak_transport.cpp
     )
     target_include_directories(openmp_plus_client PRIVATE include src/client)
-    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core)
+    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core RmlUi::Core d3d9)
     target_compile_definitions(openmp_plus_client PRIVATE
         WIN32_LEAN_AND_MEAN
         NOMINMAX
@@ -76,6 +127,33 @@ if(OPENMP_PLUS_BUILD_CLIENT)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/dist/client"
     )
     openmp_plus_target_defaults(openmp_plus_client)
+
+    set(openmp_plus_ui_output "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/ui")
+    set(openmp_plus_license_output
+        "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/licenses")
+    add_custom_target(openmp_plus_client_package ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${openmp_plus_ui_output}/fonts"
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${openmp_plus_license_output}"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui"
+            "${openmp_plus_ui_output}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${rmlui_SOURCE_DIR}/Samples/assets/LatoLatin-Regular.ttf"
+            "${openmp_plus_ui_output}/fonts/LatoLatin-Regular.ttf"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${rmlui_SOURCE_DIR}/Samples/assets/LICENSE.txt"
+            "${openmp_plus_ui_output}/fonts/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${rmlui_SOURCE_DIR}/LICENSE.txt"
+            "${openmp_plus_license_output}/RmlUi-LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${freetype_SOURCE_DIR}/docs/FTL.TXT"
+            "${openmp_plus_license_output}/FreeType-FTL.txt"
+        DEPENDS openmp_plus_client
+        VERBATIM
+    )
 endif()
 
 if(OPENMP_PLUS_BUILD_SERVER_COMPONENT)
@@ -140,14 +218,42 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(openmp_plus_tests
+        tests/asset_store_tests.cpp
+        tests/connection_controller_tests.cpp
         tests/input_manager_tests.cpp
         tests/protocol_tests.cpp
+        tests/rate_limiter_tests.cpp
         tests/runtime_tests.cpp
+        tests/samp_profile_tests.cpp
         tests/session_registry_tests.cpp
+        tests/target_controller_tests.cpp
+        tests/target_ui_model_tests.cpp
+        tests/target_registry_tests.cpp
+        tests/ui_scaling_tests.cpp
+        tests/ui_visibility_tests.cpp
         tests/test_main.cpp
     )
     target_include_directories(openmp_plus_tests PRIVATE include tests)
     target_link_libraries(openmp_plus_tests PRIVATE openmp_plus_core)
     openmp_plus_target_defaults(openmp_plus_tests)
     add_test(NAME openmp_plus_tests COMMAND openmp_plus_tests)
+
+    if(WIN32 AND OPENMP_PLUS_BUILD_CLIENT)
+        add_executable(openmp_plus_client_load_smoke
+            tests/client_load_smoke.cpp
+        )
+        target_compile_definitions(openmp_plus_client_load_smoke PRIVATE
+            WIN32_LEAN_AND_MEAN
+            NOMINMAX
+        )
+        openmp_plus_target_defaults(openmp_plus_client_load_smoke)
+        add_dependencies(openmp_plus_client_load_smoke openmp_plus_client_package)
+        add_test(
+            NAME openmp_plus_client_load_smoke
+            COMMAND openmp_plus_client_load_smoke
+                $<TARGET_FILE:openmp_plus_client>
+                "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/ui"
+                "$<TARGET_FILE_DIR:openmp_plus_client>/openmp-plus/licenses"
+        )
+    endif()
 endif()

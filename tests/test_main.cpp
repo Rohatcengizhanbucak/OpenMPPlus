@@ -4,19 +4,37 @@
 #include <iostream>
 
 void runInputManagerTests();
+void runAssetStoreTests();
+void runConnectionControllerTests();
 void runProtocolTests();
+void runRateLimiterTests();
 void runRuntimeTests();
+void runSampProfileTests();
 void runSessionRegistryTests();
+void runTargetControllerTests();
+void runTargetUiModelTests();
+void runTargetRegistryTests();
+void runUiScalingTests();
+void runUiVisibilityTests();
 
 int main()
 {
     try
     {
+        runAssetStoreTests();
         runProtocolTests();
         runSessionRegistryTests();
+        runRateLimiterTests();
+        runSampProfileTests();
+        runConnectionControllerTests();
+        runTargetRegistryTests();
+        runTargetControllerTests();
+        runTargetUiModelTests();
         runInputManagerTests();
         runRuntimeTests();
-        std::cout << "OpenMP+ foundation tests passed.\n";
+        runUiScalingTests();
+        runUiVisibilityTests();
+        std::cout << "OpenMP+ tests passed.\n";
         return 0;
     }
     catch (const std::exception& error)

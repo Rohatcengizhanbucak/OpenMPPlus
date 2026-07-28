@@ -31,8 +31,11 @@ SessionRegistry::Session SessionRegistry::begin(int peerId, std::uint64_t capabi
                                                 Clock::time_point now)
 {
     std::lock_guard lock(mutex_);
-    Session session{
-        .id = nextToken(), .capabilities = capabilities, .lastSequence = 0, .lastSeen = now};
+    Session session{.id = nextToken(),
+                    .capabilities = capabilities,
+                    .lastSequence = 0,
+                    .lastOutboundSequence = 0,
+                    .lastSeen = now};
 
     sessions_[peerId] = session;
     return session;
@@ -55,6 +58,19 @@ SessionRegistry::Validation SessionRegistry::validate(int peerId, std::uint64_t 
     return Validation::Accepted;
 }
 
+std::optional<std::uint32_t> SessionRegistry::nextOutboundSequence(int peerId)
+{
+    std::lock_guard lock(mutex_);
+    const auto iterator = sessions_.find(peerId);
+    if (iterator == sessions_.end())
+        return std::nullopt;
+
+    ++iterator->second.lastOutboundSequence;
+    if (iterator->second.lastOutboundSequence == 0)
+        iterator->second.lastOutboundSequence = 1;
+    return iterator->second.lastOutboundSequence;
+}
+
 std::optional<SessionRegistry::Session> SessionRegistry::get(int peerId) const
 {
     std::lock_guard lock(mutex_);
@@ -67,6 +83,12 @@ std::optional<SessionRegistry::Session> SessionRegistry::get(int peerId) const
 bool SessionRegistry::isReady(int peerId) const
 {
     return get(peerId).has_value();
+}
+
+bool SessionRegistry::isReady(int peerId, Clock::duration maximumIdle, Clock::time_point now) const
+{
+    const std::optional<Session> session = get(peerId);
+    return session && now - session->lastSeen <= maximumIdle;
 }
 
 void SessionRegistry::end(int peerId)

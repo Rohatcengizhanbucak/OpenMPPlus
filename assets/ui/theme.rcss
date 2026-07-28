@@ -1,0 +1,144 @@
+body
+{
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: LatoLatin;
+    pointer-events: none;
+}
+
+#safe-zone
+{
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    right: 0px;
+    bottom: 0px;
+    pointer-events: none;
+}
+
+#runtime-badge
+{
+    position: absolute;
+    top: 24dp;
+    right: 300dp;
+    width: 228dp;
+    padding: 11dp 14dp;
+    background-color: #071014e8;
+    border: 1dp #5eead4a8;
+    border-radius: 7dp;
+    color: #e8fffb;
+}
+
+.title
+{
+    display: block;
+    font-size: 18dp;
+    color: #5eead4;
+}
+
+.detail
+{
+    display: block;
+    margin-top: 2dp;
+    font-size: 13dp;
+    color: #a7c9c3;
+}
+
+#target-prompt
+{
+    position: absolute;
+    left: 35%;
+    right: 35%;
+    bottom: 128dp;
+    padding: 12dp 18dp;
+    background-color: #071014e8;
+    border: 1dp #5eead4a8;
+    border-radius: 8dp;
+    color: #e8fffb;
+    text-align: center;
+}
+
+#target-menu
+{
+    position: absolute;
+    left: 36%;
+    right: 36%;
+    top: 30%;
+    padding: 18dp;
+    background-color: #071014f2;
+    border: 1dp #5eead4c8;
+    border-radius: 9dp;
+    color: #e8fffb;
+    pointer-events: auto;
+}
+
+.target-title
+{
+    display: block;
+    font-size: 18dp;
+    color: #5eead4;
+}
+
+.target-action
+{
+    display: block;
+    margin-top: 5dp;
+    font-size: 14dp;
+    color: #d5efea;
+}
+
+.target-key,
+.target-index
+{
+    display: inline-block;
+    margin-right: 7dp;
+    padding: 2dp 6dp;
+    background-color: #5eead426;
+    border: 1dp #5eead48c;
+    border-radius: 4dp;
+    color: #8ff5e4;
+}
+
+.target-option
+{
+    margin-top: 8dp;
+    padding: 7dp 9dp;
+    background-color: #173038d8;
+    border: 1dp #5eead43d;
+    border-radius: 5dp;
+    color: #e8fffb;
+    cursor: pointer;
+}
+
+.target-option:hover
+{
+    background-color: #24545ff2;
+    border: 1dp #5eead4d9;
+    color: #ffffff;
+}
+
+.target-option:hover .target-index
+{
+    background-color: #5eead44d;
+    border: 1dp #8ff5e4c8;
+    color: #d7fff8;
+}
+
+.target-option.disabled
+{
+    color: #718b87;
+    background-color: #111c20d8;
+    border: 1dp #29413e80;
+    cursor: unavailable;
+    pointer-events: none;
+}
+
+.target-footer
+{
+    margin-top: 12dp;
+    font-size: 12dp;
+    color: #789a94;
+    text-align: right;
+}

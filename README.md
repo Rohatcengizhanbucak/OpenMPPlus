@@ -40,8 +40,12 @@ Release çıktıları:
 
 ```text
 out/build/windows-x86/dist/client/Release/openmp-plus.asi
+out/build/windows-x86/dist/client/Release/openmp-plus/
 out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
 ```
+
+İstemci dağıtımı, ASI ile aynı dizindeki `openmp-plus/` UI asset ve lisans
+klasörünü birlikte gerektirir.
 
 ## Tasarım kuralları
 
@@ -55,15 +59,29 @@ out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
    sayılmaz.
 
 Mimari ayrıntıları için [docs/architecture.md](docs/architecture.md) dosyasına
-bakın. Milestone planı [ROADMAP.md](ROADMAP.md) içinde tutulur.
+bakın. İstemci bağlantı matrisi ve güvenlik sınırları
+[docs/client-transport.md](docs/client-transport.md) içinde, target güven modeli
+[docs/target-interaction.md](docs/target-interaction.md) içinde, UI render yaşam
+döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
+[ROADMAP.md](ROADMAP.md) içinde tutulur.
 
 ## Mevcut aşama
 
-`0.1.0-foundation`: Derlenebilir walking skeleton ve çekirdek güvenilirlik
-primitifleri.
+`0.4.11-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
+yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
+snapshot'ını kullanan RmlUi data model binding'i. Modal seçenek event'leri
+sınırlı render-to-worker kuyruğunda yeniden doğrulanarak server'a gönderilir.
+Modal açıkken GTA pad/keyboard/mouse state'i frame sonunda nötrlenir ve oyunun
+cursor merkezleme çağrısı engellenir; böylece tıklama kamerayı veya karakteri
+hareket ettirmez. ESC yalnızca modalı kapatır, hareket tuşları modalı kapatmaz.
+SA-MP 0.3.DL-R1 imzası doğrulandığında modal cursor, SA-MP
+`CGame::SetCursorMode` yaşam döngüsüyle açılıp kapatılır. Böylece Direct3D cursor,
+kamera kilidi ve oyun input'u SA-MP'nin kendi chat/dialog mekanizmasıyla aynı
+yoldan geri bırakılır. Desteklenmeyen profiller güvenli Win32/D3D fallback'ini
+kullanır.
 
-Sıradaki dikey dilim, sunucudan açılan ve session doğrulamasıyla geri dönen
-küçük bir target interaction akışıdır.
+Sıradaki iş, localization katmanıdır.
 
 Minimal Pawn kullanımı:
 

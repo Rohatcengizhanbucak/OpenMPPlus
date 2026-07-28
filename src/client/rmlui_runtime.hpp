@@ -3,6 +3,7 @@
 #include "d3d9_render_backend.hpp"
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_ui_model.hpp"
+#include "openmp_plus/ui_debugger.hpp"
 #include "openmp_plus/ui_localization.hpp"
 #include "openmp_plus/ui_scaling.hpp"
 #include "rmlui_d3d9_renderer.hpp"
@@ -41,6 +42,10 @@ class RmlUiRuntime final : public Module
         bool documentLoaded{};
         bool dataModelBound{};
         bool visible{};
+        bool debuggerRequested{};
+        bool debuggerInitialized{};
+        bool debuggerVisible{};
+        bool inputCaptured{};
         std::uint64_t frames{};
         std::uint64_t drawCalls{};
         std::uint64_t modelUpdates{};
@@ -62,6 +67,7 @@ class RmlUiRuntime final : public Module
     void requestStop() noexcept;
 
     [[nodiscard]] Snapshot snapshot() const;
+    [[nodiscard]] bool isInputCaptured() const noexcept;
 
   private:
     [[nodiscard]] bool initialize(const D3D9RenderBackend::FrameContext& frame);
@@ -73,6 +79,7 @@ class RmlUiRuntime final : public Module
     void updateVisibility(bool visible);
     void synchronizeDataModel();
     void updateViewportLayout(const D3D9RenderBackend::FrameContext& frame);
+    void updateDeveloperDebugger(bool passiveUiVisible);
     void handleTargetSelection(const Rml::VariantList& arguments);
     void processModalInput(const D3D9RenderBackend::FrameContext& frame, bool enabled);
     void activateModalInput(const D3D9RenderBackend::FrameContext& frame);
@@ -90,6 +97,7 @@ class RmlUiRuntime final : public Module
     Rml::Element* safeZoneElement_{};
     Rml::DataModelHandle dataModelHandle_;
     UiViewportLayout viewportLayout_;
+    UiDebuggerState debuggerState_;
     TargetUiModel targetModel_;
     std::string localeTag_;
     std::string runtimeStatus_;
@@ -100,6 +108,10 @@ class RmlUiRuntime final : public Module
     std::atomic_bool documentLoaded_{false};
     std::atomic_bool dataModelBound_{false};
     std::atomic_bool visible_{false};
+    bool debuggerRequested_{};
+    std::atomic_bool debuggerInitialized_{false};
+    std::atomic_bool debuggerVisible_{false};
+    std::atomic_bool inputCaptured_{false};
     std::atomic_bool visibilityLogged_{false};
     std::atomic_bool failed_{false};
     std::atomic_bool firstGeometryLogged_{false};

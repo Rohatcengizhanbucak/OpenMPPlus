@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.12
+    VERSION 0.4.13
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -55,6 +55,7 @@ add_library(openmp_plus_core STATIC
     src/core/target_controller.cpp
     src/core/target_ui_model.cpp
     src/core/target_registry.cpp
+    src/core/ui_debugger.cpp
     src/core/ui_localization.cpp
     src/core/ui_scaling.cpp
 )
@@ -115,7 +116,9 @@ if(OPENMP_PLUS_BUILD_CLIENT)
         src/client/win32_rak_transport.cpp
     )
     target_include_directories(openmp_plus_client PRIVATE include src/client)
-    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core RmlUi::Core d3d9)
+    target_link_libraries(openmp_plus_client
+        PRIVATE openmp_plus_core RmlUi::Core RmlUi::Debugger d3d9
+    )
     target_compile_definitions(openmp_plus_client PRIVATE
         WIN32_LEAN_AND_MEAN
         NOMINMAX
@@ -230,6 +233,7 @@ if(BUILD_TESTING)
         tests/target_controller_tests.cpp
         tests/target_ui_model_tests.cpp
         tests/target_registry_tests.cpp
+        tests/ui_debugger_tests.cpp
         tests/ui_localization_tests.cpp
         tests/ui_scaling_tests.cpp
         tests/ui_visibility_tests.cpp

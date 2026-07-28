@@ -14,6 +14,7 @@ void runSessionRegistryTests();
 void runTargetControllerTests();
 void runTargetUiModelTests();
 void runTargetRegistryTests();
+void runUiDebuggerTests();
 void runUiLocalizationTests();
 void runUiScalingTests();
 void runUiVisibilityTests();
@@ -33,6 +34,7 @@ int main()
         runTargetUiModelTests();
         runInputManagerTests();
         runRuntimeTests();
+        runUiDebuggerTests();
         runUiLocalizationTests();
         runUiScalingTests();
         runUiVisibilityTests();

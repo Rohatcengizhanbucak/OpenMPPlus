@@ -244,13 +244,19 @@ void ConnectionController::handleFrame(std::span<const std::uint8_t> bytes, Cloc
     const bool uiMessage =
         frame.header.messageType == protocol::MessageType::UiDocumentOpen ||
         frame.header.messageType == protocol::MessageType::UiDocumentClose;
+    const bool vehicleMessage =
+        frame.header.messageType == protocol::MessageType::VehicleState ||
+        frame.header.messageType == protocol::MessageType::VehicleClear;
     const bool capabilityAccepted =
         (targetMessage &&
          (acceptedCapabilities_ & static_cast<std::uint64_t>(protocol::Capability::Target)) != 0) ||
         (uiMessage &&
          (acceptedCapabilities_ &
-          static_cast<std::uint64_t>(protocol::Capability::UserInterface)) != 0);
-    if ((targetMessage || uiMessage) && state_ == State::Ready &&
+          static_cast<std::uint64_t>(protocol::Capability::UserInterface)) != 0) ||
+        (vehicleMessage &&
+         (acceptedCapabilities_ &
+          static_cast<std::uint64_t>(protocol::Capability::Vehicle)) != 0);
+    if ((targetMessage || uiMessage || vehicleMessage) && state_ == State::Ready &&
         frame.header.sessionId == sessionId_ &&
         frame.header.sequence > lastServerSequence_ && applicationHandler_ &&
         capabilityAccepted)

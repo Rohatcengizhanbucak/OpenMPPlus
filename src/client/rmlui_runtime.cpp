@@ -223,6 +223,7 @@ bool RmlUiRuntime::start()
     debuggerVisible_.store(false);
     inputCaptured_.store(false);
     debuggerState_ = {};
+    vehicleLayoutLogged_ = false;
     densityIndependentPixelRatio_.store(1.0F);
     safeLeft_.store(0);
     safeTop_.store(0);
@@ -428,7 +429,15 @@ bool RmlUiRuntime::initializeDataModel()
         !constructor.Bind("document_id", &documentModel_.documentId) ||
         !constructor.Bind("document_title", &documentModel_.title) ||
         !constructor.Bind("document_slots", &documentModel_.slots) ||
-        !constructor.Bind("document_actions", &documentModel_.actions))
+        !constructor.Bind("document_actions", &documentModel_.actions) ||
+        !constructor.Bind("vehicle_active", &vehicleModel_.active) ||
+        !constructor.Bind("vehicle_id", &vehicleModel_.vehicleId) ||
+        !constructor.Bind("vehicle_speed", &vehicleModel_.speedKph) ||
+        !constructor.Bind("vehicle_health", &vehicleModel_.healthPercent) ||
+        !constructor.Bind("vehicle_fuel", &vehicleModel_.fuelPercent) ||
+        !constructor.Bind("vehicle_engine", &vehicleModel_.engine) ||
+        !constructor.Bind("vehicle_locked", &vehicleModel_.locked) ||
+        !constructor.Bind("vehicle_lights", &vehicleModel_.lights))
     {
         static_cast<void>(context_->RemoveDataModel(Rml::String(kDataModelName)));
         return false;
@@ -465,6 +474,7 @@ void RmlUiRuntime::shutdown() noexcept
     debuggerVisible_.store(false);
     inputCaptured_.store(false);
     debuggerState_ = {};
+    vehicleLayoutLogged_ = false;
     if (initialized_.load())
     {
         safeZoneElement_ = nullptr;
@@ -485,6 +495,7 @@ void RmlUiRuntime::shutdown() noexcept
     visibilityLogged_.store(false);
     targetModel_ = {};
     documentModel_ = {};
+    vehicleModel_ = {};
     viewportLayout_ = {};
     viewportLayoutApplied_ = false;
     densityIndependentPixelRatio_.store(1.0F);
@@ -545,6 +556,36 @@ void RmlUiRuntime::onFrame(const D3D9RenderBackend::FrameContext& frame)
                            (documentModel_.active && documentModel_.interactive) ||
                            debuggerVisible_.load()));
     static_cast<void>(context_->Update());
+    if (!vehicleModel_.active)
+    {
+        vehicleLayoutLogged_ = false;
+    }
+    else if (!vehicleLayoutLogged_)
+    {
+        vehicleLayoutLogged_ = true;
+        Rml::Element* vehicleElement =
+            foundationDocument_ ? foundationDocument_->GetElementById("vehicle-hud") : nullptr;
+        if (!vehicleElement)
+        {
+            ClientLog::instance().write(
+                "RmlUi vehicle HUD element is missing from the foundation document.");
+        }
+        else
+        {
+            const Rml::Vector2f offset =
+                vehicleElement->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const Rml::Vector2f size =
+                vehicleElement->GetBox().GetSize(Rml::BoxArea::Border);
+            std::ostringstream layoutMessage;
+            layoutMessage << "RmlUi vehicle HUD layout: display="
+                          << static_cast<int>(vehicleElement->GetDisplay())
+                          << " hidden=" << vehicleElement->IsClassSet("hidden")
+                          << " classes='" << vehicleElement->GetClassNames()
+                          << "' offset=" << offset.x << ',' << offset.y
+                          << " size=" << size.x << 'x' << size.y << '.';
+            ClientLog::instance().write(layoutMessage.str());
+        }
+    }
     if (!shouldShow)
         return;
 
@@ -850,7 +891,14 @@ void RmlUiRuntime::synchronizeDataModel()
 {
     TargetUiModel next = makeTargetUiModel(transport_.targetSnapshot());
     DocumentController::Snapshot nextDocument = transport_.documentSnapshot();
-    if (next == targetModel_ && nextDocument == documentModel_)
+    VehicleController::Snapshot nextVehicle = transport_.vehicleSnapshot();
+    // The remaining TTL is controller metadata, not a bound UI value. Excluding
+    // it prevents a passive vehicle HUD from dirtying the data model every frame.
+    nextVehicle.remainingMilliseconds = 0;
+    const bool targetChanged = next != targetModel_;
+    const bool documentChanged = nextDocument != documentModel_;
+    const bool vehicleChanged = nextVehicle != vehicleModel_;
+    if (!targetChanged && !documentChanged && !vehicleChanged)
         return;
     const bool deferTargetArrayClear =
         targetModel_.active && !next.active && next.options.empty();
@@ -888,22 +936,44 @@ void RmlUiRuntime::synchronizeDataModel()
         update("document_slots", documentModel_.slots, nextDocument.slots);
         update("document_actions", documentModel_.actions, nextDocument.actions);
     }
+    update("vehicle_active", vehicleModel_.active, nextVehicle.active);
+    update("vehicle_id", vehicleModel_.vehicleId, nextVehicle.vehicleId);
+    update("vehicle_speed", vehicleModel_.speedKph, nextVehicle.speedKph);
+    update("vehicle_health", vehicleModel_.healthPercent, nextVehicle.healthPercent);
+    update("vehicle_fuel", vehicleModel_.fuelPercent, nextVehicle.fuelPercent);
+    update("vehicle_engine", vehicleModel_.engine, nextVehicle.engine);
+    update("vehicle_locked", vehicleModel_.locked, nextVehicle.locked);
+    update("vehicle_lights", vehicleModel_.lights, nextVehicle.lights);
     modelUpdates_.fetch_add(1);
 
-    std::ostringstream message;
-    message << "RmlUi target model updated: active=" << targetModel_.active
-            << " menu=" << targetModel_.menuOpen << " target=" << targetModel_.targetId
-            << " options=" << targetModel_.options.size() << '.';
-    ClientLog::instance().write(message.str());
-    if (documentModel_.active)
+    if (targetChanged)
+    {
+        std::ostringstream message;
+        message << "RmlUi target model updated: active=" << targetModel_.active
+                << " menu=" << targetModel_.menuOpen << " target=" << targetModel_.targetId
+                << " options=" << targetModel_.options.size() << '.';
+        ClientLog::instance().write(message.str());
+    }
+    if (documentChanged)
     {
         std::ostringstream documentMessage;
-        documentMessage << "RmlUi document model updated: session="
+        documentMessage << "RmlUi document model updated: active="
+                        << documentModel_.active << " session="
                         << documentModel_.documentSessionId
                         << " document=" << documentModel_.documentId
                         << " slots=" << documentModel_.slots.size()
                         << " actions=" << documentModel_.actions.size() << '.';
         ClientLog::instance().write(documentMessage.str());
+    }
+    if (vehicleChanged)
+    {
+        std::ostringstream vehicleMessage;
+        vehicleMessage << "RmlUi vehicle model updated: active=" << vehicleModel_.active
+                       << " vehicle=" << vehicleModel_.vehicleId
+                       << " speed=" << vehicleModel_.speedKph
+                       << " health=" << vehicleModel_.healthPercent
+                       << " fuel=" << vehicleModel_.fuelPercent << '.';
+        ClientLog::instance().write(vehicleMessage.str());
     }
 }
 

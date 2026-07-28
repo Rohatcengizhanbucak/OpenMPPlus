@@ -30,6 +30,36 @@
         "samp-0.3.dl-r1"
       ],
       "openmpRange": ">=1.5.0 <2.0.0"
+    },
+    {
+      "channel": "stable",
+      "releaseMajor": 1,
+      "releaseMinor": 0,
+      "protocolVersion": 1,
+      "clientRange": "1.0.x",
+      "componentRange": "1.0.x",
+      "gtaProfiles": [
+        "gta-sa-1.0-us"
+      ],
+      "sampProfiles": [
+        "samp-0.3.dl-r1"
+      ],
+      "openmpRange": ">=1.5.0 <2.0.0"
+    },
+    {
+      "channel": "canary",
+      "releaseMajor": 1,
+      "releaseMinor": 0,
+      "protocolVersion": 1,
+      "clientRange": "1.0.x",
+      "componentRange": "1.0.x",
+      "gtaProfiles": [
+        "gta-sa-1.0-us"
+      ],
+      "sampProfiles": [
+        "samp-0.3.dl-r1"
+      ],
+      "openmpRange": ">=1.5.0 <2.0.0"
     }
   ]
 }

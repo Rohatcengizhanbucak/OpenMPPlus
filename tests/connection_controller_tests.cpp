@@ -65,7 +65,7 @@ std::vector<std::uint8_t> welcomeFor(const omp_plus::protocol::Frame& hello,
     const ServerWelcome welcome{.serverVersion = kVersion,
                                 .acceptedCapabilities = static_cast<std::uint64_t>(
                                     Capability::Target | Capability::UserInterface |
-                                    Capability::Diagnostics),
+                                    Capability::Vehicle | Capability::Diagnostics),
                                 .heartbeatMilliseconds = heartbeatMilliseconds};
     const FrameHeader header{.protocolVersion = kProtocolVersion,
                              .messageType = MessageType::Welcome,
@@ -228,4 +228,22 @@ void runConnectionControllerTests()
     OMP_REQUIRE(sentAction.header.messageType == MessageType::UiDocumentAction);
     OMP_REQUIRE(sentAction.header.sessionId == 500);
     OMP_REQUIRE(sentAction.header.sequence == 2);
+
+    const VehicleState vehicle{.vehicleId = 411,
+                               .lifetimeMilliseconds = 2000,
+                               .speedKph = 120,
+                               .healthPercent = 90,
+                               .fuelPercent = 45,
+                               .flags = static_cast<std::uint16_t>(VehicleFlag::Engine)};
+    const FrameHeader vehicleHeader{.protocolVersion = kProtocolVersion,
+                                    .messageType = MessageType::VehicleState,
+                                    .flags = 0,
+                                    .sessionId = 500,
+                                    .sequence = 3,
+                                    .requestId = 0};
+    applicationTransport.incoming.push_back(
+        encodeFrame(vehicleHeader, encodeVehicleState(vehicle)));
+    applicationController.tick(start + 7ms);
+    OMP_REQUIRE(applicationFrames.size() == 3);
+    OMP_REQUIRE(applicationFrames.back().header.messageType == MessageType::VehicleState);
 }

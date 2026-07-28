@@ -35,19 +35,21 @@ if ($PawnArtifactPath) {
 
 $compatibilityDocument = Get-Content -LiteralPath $CompatibilityPath -Raw -Encoding UTF8 |
     ConvertFrom-Json
+$numericVersion = $Version.Split('-')[0].Split('.')
+$releaseMajor = [int]$numericVersion[0]
+$releaseMinor = [int]$numericVersion[1]
 $compatibilityEntry = @($compatibilityDocument.matrix |
-    Where-Object { $_.channel -eq $Channel }) | Select-Object -First 1
+    Where-Object {
+        $_.channel -eq $Channel -and
+        $_.releaseMajor -eq $releaseMajor -and
+        $_.releaseMinor -eq $releaseMinor
+    }) | Select-Object -First 1
 if ($null -eq $compatibilityEntry) {
     throw "Compatibility table has no '$Channel' entry."
 }
 if ($compatibilityEntry.protocolVersion -ne $ProtocolVersion) {
     throw 'Requested protocol does not match the compatibility table.'
 }
-$versionPrefix = "$($compatibilityEntry.releaseMajor).$($compatibilityEntry.releaseMinor)."
-if (-not $Version.StartsWith($versionPrefix, [System.StringComparison]::Ordinal)) {
-    throw "Version '$Version' is outside the '$Channel' compatibility row."
-}
-
 $publicParameters = $null
 $privateKey = Import-OmpRsaKey $PrivateKeyPath -RequirePrivate
 try {

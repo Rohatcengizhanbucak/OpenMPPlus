@@ -29,7 +29,9 @@ enum class MessageType : std::uint16_t
     TargetSelect = 13,
     UiDocumentOpen = 20,
     UiDocumentClose = 21,
-    UiDocumentAction = 22
+    UiDocumentAction = 22,
+    VehicleState = 30,
+    VehicleClear = 31
 };
 
 enum class Capability : std::uint64_t
@@ -234,6 +236,41 @@ struct UiDocumentActionRequest
                            const UiDocumentActionRequest&) = default;
 };
 
+enum class VehicleFlag : std::uint16_t
+{
+    None = 0,
+    Engine = 1U << 0,
+    Locked = 1U << 1,
+    Lights = 1U << 2
+};
+
+constexpr VehicleFlag operator|(VehicleFlag left, VehicleFlag right)
+{
+    return static_cast<VehicleFlag>(static_cast<std::uint16_t>(left) |
+                                    static_cast<std::uint16_t>(right));
+}
+
+constexpr bool hasFlag(std::uint16_t flags, VehicleFlag flag)
+{
+    return (flags & static_cast<std::uint16_t>(flag)) != 0;
+}
+
+inline constexpr std::uint16_t kDefaultVehicleStateLifetimeMilliseconds = 1500;
+inline constexpr std::uint16_t kMaximumVehicleStateLifetimeMilliseconds = 30000;
+inline constexpr std::uint16_t kMaximumVehicleSpeedKph = 1000;
+
+struct VehicleState
+{
+    std::uint32_t vehicleId{};
+    std::uint16_t lifetimeMilliseconds{kDefaultVehicleStateLifetimeMilliseconds};
+    std::uint16_t speedKph{};
+    std::uint8_t healthPercent{};
+    std::uint8_t fuelPercent{};
+    std::uint16_t flags{};
+
+    friend bool operator==(const VehicleState&, const VehicleState&) = default;
+};
+
 [[nodiscard]] std::vector<std::uint8_t> encodeFrame(const FrameHeader& header,
                                                     std::span<const std::uint8_t> payload);
 
@@ -265,6 +302,12 @@ encodeUiDocumentClose(std::uint64_t documentSessionId);
 encodeUiDocumentAction(const UiDocumentActionRequest& request);
 [[nodiscard]] bool decodeUiDocumentAction(std::span<const std::uint8_t> bytes,
                                           UiDocumentActionRequest& request);
+[[nodiscard]] std::vector<std::uint8_t> encodeVehicleState(const VehicleState& state);
+[[nodiscard]] bool decodeVehicleState(std::span<const std::uint8_t> bytes,
+                                      VehicleState& state);
+[[nodiscard]] std::vector<std::uint8_t> encodeVehicleClear(std::uint32_t vehicleId);
+[[nodiscard]] bool decodeVehicleClear(std::span<const std::uint8_t> bytes,
+                                      std::uint32_t& vehicleId);
 
 [[nodiscard]] const char* toString(DecodeError error);
 } // namespace omp_plus::protocol

@@ -4,7 +4,17 @@
 #define _openmp_plus_included
 
 native OMPPlus_GetProtocolVersion();
+native OMPPlus_GetApiVersion();
+native bool:OMPPlus_GetVersion(&major, &minor, &patch);
+native OMPPlus_GetPlayerCapabilities(playerid);
 native bool:OMPPlus_IsReady(playerid);
+
+#define OMPPLUS_API_VERSION (1)
+#define OMPPLUS_CAPABILITY_TARGET (1 << 0)
+#define OMPPLUS_CAPABILITY_UI (1 << 1)
+#define OMPPLUS_CAPABILITY_VEHICLE (1 << 2)
+#define OMPPLUS_CAPABILITY_BUILD (1 << 3)
+#define OMPPLUS_CAPABILITY_DIAGNOSTICS (1 << 4)
 
 #define OMPPLUS_TARGET_FLAG_HIDE_PROMPT (1 << 0)
 #define OMPPLUS_TARGET_FLAG_DIRECT_SELECT (1 << 1)
@@ -27,6 +37,14 @@ native bool:OMPPlus_DocumentAddAction(playerid, documentid, actionid,
     slotid, const label[], bool:enabled = true, flags = 0);
 native bool:OMPPlus_DocumentCommit(playerid, documentid);
 native bool:OMPPlus_DocumentClose(playerid);
+
+#define OMPPLUS_VEHICLE_FLAG_ENGINE (1 << 0)
+#define OMPPLUS_VEHICLE_FLAG_LOCKED (1 << 1)
+#define OMPPLUS_VEHICLE_FLAG_LIGHTS (1 << 2)
+
+native bool:OMPPlus_VehicleSetState(playerid, vehicleid, health_percent,
+    fuel_percent, speed_kph, flags = 0, ttl_ms = 1500);
+native bool:OMPPlus_VehicleClear(playerid);
 
 forward OnPlayerOpenMPPlusReady(playerid);
 forward OnPlayerOpenMPPlusTargetMode(playerid, targetid, bool:opened);

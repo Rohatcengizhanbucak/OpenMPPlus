@@ -93,6 +93,21 @@ try {
         -TrustedPublicKeyPath $publicKey `
         -ExpectedChannel canary)
 
+    $stableOne = & (Join-Path $releaseScripts 'New-OpenMPPlusRelease.ps1') `
+        -ClientBinaryPath $clientBinary `
+        -ClientAssetRoot $sourceAssets `
+        -ServerComponentPath $serverComponent `
+        -PawnArtifactPath $pawnArtifact `
+        -OutputRoot $releasesRoot `
+        -Version '1.0.0' `
+        -Channel stable `
+        -PrivateKeyPath $privateKey `
+        -BuildId test
+    [void](& (Join-Path $releaseScripts 'Test-OpenMPPlusRelease.ps1') `
+        -ReleaseRoot $stableOne.ReleaseRoot `
+        -TrustedPublicKeyPath $publicKey `
+        -ExpectedChannel stable)
+
     Assert-Throws -Message 'Immutable release was overwritten.' -Action {
         & (Join-Path $releaseScripts 'New-OpenMPPlusRelease.ps1') `
             -ClientBinaryPath $clientBinary `

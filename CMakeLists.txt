@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.6.0
+    VERSION 1.0.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -60,6 +60,8 @@ add_library(openmp_plus_core STATIC
     src/core/ui_debugger.cpp
     src/core/ui_localization.cpp
     src/core/ui_scaling.cpp
+    src/core/vehicle_controller.cpp
+    src/core/vehicle_registry.cpp
 )
 target_include_directories(openmp_plus_core PUBLIC include)
 target_link_libraries(openmp_plus_core PUBLIC openmp_plus_protocol)
@@ -106,6 +108,7 @@ if(OPENMP_PLUS_BUILD_CLIENT)
     add_library(openmp_plus_client SHARED
         src/client/client_log.cpp
         src/client/client_runtime.cpp
+        src/client/crash_diagnostics.cpp
         src/client/d3d9_render_backend.cpp
         src/client/dllmain.cpp
         src/client/game_input_module.cpp
@@ -119,7 +122,7 @@ if(OPENMP_PLUS_BUILD_CLIENT)
     )
     target_include_directories(openmp_plus_client PRIVATE include src/client)
     target_link_libraries(openmp_plus_client
-        PRIVATE openmp_plus_core RmlUi::Core RmlUi::Debugger d3d9
+        PRIVATE openmp_plus_core RmlUi::Core RmlUi::Debugger d3d9 dbghelp
     )
     target_compile_definitions(openmp_plus_client PRIVATE
         WIN32_LEAN_AND_MEAN
@@ -241,12 +244,22 @@ if(BUILD_TESTING)
         tests/ui_localization_tests.cpp
         tests/ui_scaling_tests.cpp
         tests/ui_visibility_tests.cpp
+        tests/vehicle_controller_tests.cpp
+        tests/vehicle_registry_tests.cpp
         tests/test_main.cpp
     )
     target_include_directories(openmp_plus_tests PRIVATE include tests)
     target_link_libraries(openmp_plus_tests PRIVATE openmp_plus_core)
     openmp_plus_target_defaults(openmp_plus_tests)
     add_test(NAME openmp_plus_tests COMMAND openmp_plus_tests)
+
+    add_executable(openmp_plus_integration_tests
+        tests/integration_tests.cpp
+    )
+    target_include_directories(openmp_plus_integration_tests PRIVATE include tests)
+    target_link_libraries(openmp_plus_integration_tests PRIVATE openmp_plus_core)
+    openmp_plus_target_defaults(openmp_plus_integration_tests)
+    add_test(NAME openmp_plus_integration_tests COMMAND openmp_plus_integration_tests)
 
     if(WIN32 AND OPENMP_PLUS_BUILD_CLIENT)
         add_executable(openmp_plus_client_load_smoke

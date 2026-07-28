@@ -1,25 +1,25 @@
-# OpenMP+ target interaction
+# OpenMP+ Target Interaction
 
-## Güven modeli
+## Security model
 
-Target menüsü istemcinin ürettiği serbest bir işlem listesi değildir. Component
-her yayın için rastgele bir `contextId` üretir ve şu alanları saklar:
+The target menu is not a free-form list of client-generated operations. For each
+publication, the component creates an unpredictable `contextId` and stores:
 
-- oyuncu
-- context ve target kimliği
-- kesin sona erme zamanı
-- etkin ve devre dışı seçenekler
-- yayınlanma durumu
+- player,
+- context and target IDs,
+- absolute expiration,
+- enabled and disabled options,
+- publication state.
 
-İstemci seçim yaparken yalnızca `contextId + targetId + optionId` gönderir.
-Component callback çağırmadan önce session sequence değerini, context kimliğini,
-target kimliğini, süreyi ve option durumunu yeniden doğrular. Başarılı seçim
-context'i tek kullanımlık olarak tüketir.
+The client submits only `contextId + targetId + optionId`. Before dispatching a
+Pawn callback, the component revalidates transport session, monotonic sequence,
+context, target, expiration, option existence, and enabled state.
 
-Aynı target yeniden yayınlandığında yeni bir context kimliği üretilir. Önceki
-paketten kalan seçim bu nedenle aynı `targetId` kullanılsa bile reddedilir.
+A successful selection consumes the context. Republishing the same target
+creates a new context ID, so a delayed selection from the previous publication
+is rejected even when `targetId` is unchanged.
 
-## İstemci durumları
+## Client state machine
 
 ```text
 passive prompt
@@ -31,28 +31,40 @@ modal menu ---- ESC / right click --> cleared
       +---- chat / focus loss -----> passive prompt
       |
       +---- valid selection -------> cleared
+      |
+      +---- timeout/disconnect ----> cleared
 ```
 
-Passive prompt input lease almaz ve oyun kontrollerini engellemez. Modal menü
-keyboard, mouse ve game-controls kaynaklarını 650 milisaniyelik yenilenen lease
-ile alır. ESC, sağ tık, focus kaybı, chat açılması, context süresinin dolması,
-disconnect ve runtime kapanışı lease'i bırakır. WASD, ok, zıplama ve benzeri oyun
-tuşları menüyü kapatmaz; modal açıkken bu girdiler GTA'ya iletilmez.
+The passive prompt owns no input lease and never blocks gameplay. The modal menu
+renews a 650 ms lease for keyboard, mouse, and game controls.
 
-`OMPPLUS_TARGET_FLAG_DIRECT_SELECT` kullanılırsa ALT ilk etkin seçeneği doğrudan
-gönderir; modal lease oluşmaz. Bu yol 0.3 sürümünde render katmanından bağımsız
-uçtan uca test edilebilir. 0.4.5 itibarıyla D3D9/RmlUi görsel prompt ve tıklanabilir
-menü aynı durum makinesinin thread-safe snapshot'ını `openmp_plus` data model'i
-üzerinden kullanır.
+ESC, right click, focus loss, chat input, timeout, disconnect, and runtime
+shutdown release the lease. Gameplay keys such as WASD, arrows, jump, and sprint
+do not close the menu; while the modal is open, their game-facing state is
+neutralized.
 
-RmlUi `target_select(option.id)` callback'i controller'a doğrudan erişmez. Render
-thread yalnız `contextId + targetId + optionId` komutunu 16 öğeyle sınırlı kuyruğa
-yazar. Transport worker komutu tüketirken modal menünün hâlâ açık olduğunu,
-context/target eşleşmesini ve option'ın etkinliğini güncel snapshot üzerinden
-yeniden doğrular. Bu istemci kontrolünden geçen paket component tarafındaki
-session, süre ve tek-kullanımlık context doğrulamasından da geçmek zorundadır.
+With `OMPPLUS_TARGET_FLAG_DIRECT_SELECT`, ALT submits the first enabled option
+without creating a modal lease. `OMPPLUS_TARGET_FLAG_HIDE_PROMPT` keeps the
+passive hint hidden.
 
-## Pawn yüzeyi
+## Render-to-network bridge
+
+RmlUi reads a thread-safe `TargetController::Snapshot`. The
+`target_select(option.id)` callback does not access the controller or RakClient.
+It writes only the current context, target, and option IDs into a bounded
+16-entry queue.
+
+The transport worker consumes the command and rechecks that:
+
+- the context remains active,
+- the modal remains open,
+- context and target IDs still match,
+- the option exists and remains enabled.
+
+Only then does it create `TARGET_SELECT`. The component independently performs
+the server-side session, expiration, and single-use registry checks.
+
+## Pawn API
 
 ```pawn
 native bool:OMPPlus_TargetBegin(playerid, targetid, const title[],
@@ -66,25 +78,66 @@ forward OnPlayerOpenMPPlusTargetMode(playerid, targetid, bool:opened);
 forward OnPlayerOpenMPPlusTargetSelect(playerid, targetid, optionid);
 ```
 
-Sınırlar:
+Limits:
 
-- En fazla 8 seçenek
-- Başlık en fazla 48 byte
-- Option etiketi en fazla 48 byte
-- Context ömrü en fazla 30000 milisaniye
-- Yinelenen veya sıfır option kimliği reddedilir
+| Field | Limit |
+| --- | ---: |
+| Options | 8 |
+| Title | 48 bytes |
+| Option label | 48 bytes |
+| Default lifetime | 1,000 ms |
+| Maximum lifetime | 30,000 ms |
 
-Çalışan modal tıklama örneği `examples/foundation.pwn` içindedir. Oyunda
-`/omptarget` komutu aynı 30 saniyelik context'i yeniden yayınlar.
+Zero option IDs, duplicate option IDs, unsupported flags, and values outside the
+limits are rejected.
 
-## Protokol mesajları
+## Example
 
-| Mesaj | Yön | Amaç |
-| --- | --- | --- |
-| `TARGET_CONTEXT` | server -> client | Süreli context ve option listesi |
-| `TARGET_CLEAR` | server -> client | Yalnızca eşleşen context'i kapatma |
-| `TARGET_MODE` | client -> server | Modal menü açılma/kapanma bildirimi |
-| `TARGET_SELECT` | client -> server | Doğrulanacak option seçimi |
+```pawn
+if (OMPPlus_GetPlayerCapabilities(playerid) & OMPPLUS_CAPABILITY_TARGET)
+{
+    if (OMPPlus_TargetBegin(playerid, 1001, "Vehicle", 30000))
+    {
+        OMPPlus_TargetAddOption(playerid, 1001, 1, "Inspect", true);
+        OMPPlus_TargetAddOption(playerid, 1001, 2, "Locked action", false);
+        OMPPlus_TargetCommit(playerid, 1001);
+    }
+}
 
-Server uygulama frame'leri kendi artan sequence alanını kullanır. PING/PONG
-sequence alanı bundan bağımsız değerlendirilir.
+public OnPlayerOpenMPPlusTargetSelect(playerid, targetid, optionid)
+{
+    if (targetid == 1001 && optionid == 1)
+    {
+        // Revalidate distance, ownership, and current world state here.
+    }
+    return 1;
+}
+```
+
+The complete `/omptarget` demo is in `examples/foundation.pwn`.
+
+## Protocol messages
+
+| Message | ID | Direction | Purpose |
+| --- | ---: | --- | --- |
+| `TARGET_CONTEXT` | 10 | server -> client | Publish an expiring context and option list |
+| `TARGET_CLEAR` | 11 | server -> client | Close only the matching context |
+| `TARGET_MODE` | 12 | client -> server | Report modal open/close state |
+| `TARGET_SELECT` | 13 | client -> server | Submit an option for validation |
+
+Application messages use a monotonic sequence separate from heartbeat
+`PING/PONG` sequencing.
+
+## Validation checklist
+
+- The callback must revalidate current gamemode state.
+- A disabled visual option must also be disabled in the server registry.
+- A short-lived target should be republished rather than given an excessive TTL.
+- Clear a target when the entity disappears or the player leaves its valid
+  interaction range.
+- Do not infer authorization from `OnPlayerOpenMPPlusTargetMode`; it reports UI
+  mode only.
+
+Automated tests cover malformed and stale selections, duplicate IDs, direct
+select, modal input cleanup, timeout, focus/chat transitions, disconnect, and
+shutdown.

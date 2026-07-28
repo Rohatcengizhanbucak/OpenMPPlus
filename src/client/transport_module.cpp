@@ -37,6 +37,10 @@ bool TransportModule::start()
         std::lock_guard lock(documentSnapshotMutex_);
         documentSnapshot_ = {};
     }
+    {
+        std::lock_guard lock(vehicleSnapshotMutex_);
+        vehicleSnapshot_ = {};
+    }
     clearTargetSelections();
     clearDocumentActions();
     try
@@ -107,6 +111,12 @@ DocumentController::Snapshot TransportModule::documentSnapshot() const
 {
     std::lock_guard lock(documentSnapshotMutex_);
     return documentSnapshot_;
+}
+
+VehicleController::Snapshot TransportModule::vehicleSnapshot() const
+{
+    std::lock_guard lock(vehicleSnapshotMutex_);
+    return vehicleSnapshot_;
 }
 
 bool TransportModule::queueDocumentAction(protocol::UiDocumentActionRequest request)
@@ -181,10 +191,12 @@ void TransportModule::run(std::stop_token stopToken)
             {
                 target_.clear();
                 document_.clear();
+                vehicle_.clear();
                 clearTargetSelections();
                 clearDocumentActions();
                 publishTargetSnapshot();
                 publishDocumentSnapshot();
+                publishVehicleSnapshot();
             }
             previousState = currentState;
         }
@@ -198,16 +210,19 @@ void TransportModule::run(std::stop_token stopToken)
                 target_.tick(readTargetInput(), now);
             publishTargetSnapshot(now);
             publishDocumentSnapshot(now);
+            publishVehicleSnapshot(now);
         }
         std::this_thread::sleep_for(50ms);
     }
 
     target_.clear();
     document_.clear();
+    vehicle_.clear();
     clearTargetSelections();
     clearDocumentActions();
     publishTargetSnapshot();
     publishDocumentSnapshot();
+    publishVehicleSnapshot();
     ready_.store(false);
     controller_.stop();
     const ConnectionController::Diagnostics& diagnostics = controller_.diagnostics();
@@ -290,6 +305,37 @@ void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
         clearDocumentActions();
         publishDocumentSnapshot(now);
         ClientLog::instance().write("Server-authoritative UI document closed.");
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::VehicleState)
+    {
+        protocol::VehicleState state;
+        if (!protocol::decodeVehicleState(frame.payload, state) ||
+            !vehicle_.apply(state, now))
+        {
+            ClientLog::instance().write("Rejected malformed vehicle state.");
+            return;
+        }
+        publishVehicleSnapshot(now);
+        std::ostringstream message;
+        message << "Server-authoritative vehicle state received: vehicle="
+                << state.vehicleId << " speed=" << state.speedKph << '.';
+        ClientLog::instance().write(message.str());
+        return;
+    }
+
+    if (frame.header.messageType == protocol::MessageType::VehicleClear)
+    {
+        std::uint32_t vehicleId{};
+        if (!protocol::decodeVehicleClear(frame.payload, vehicleId))
+        {
+            ClientLog::instance().write("Rejected malformed vehicle clear.");
+            return;
+        }
+        vehicle_.applyClear(vehicleId);
+        publishVehicleSnapshot(now);
+        ClientLog::instance().write("Server-authoritative vehicle state cleared.");
     }
 }
 
@@ -381,6 +427,14 @@ void TransportModule::clearDocumentActions()
 {
     std::lock_guard lock(documentActionMutex_);
     documentActions_.clear();
+}
+
+void TransportModule::publishVehicleSnapshot(VehicleController::Clock::time_point now)
+{
+    VehicleController::Snapshot snapshot = vehicle_.snapshot(now);
+    std::lock_guard lock(vehicleSnapshotMutex_);
+    if (vehicleSnapshot_ != snapshot)
+        vehicleSnapshot_ = std::move(snapshot);
 }
 
 TargetController::InputState TransportModule::readTargetInput() const

@@ -57,7 +57,7 @@ class TargetController
 
   private:
     void openMenu(Clock::time_point now);
-    void closeMenu(bool clearContext, Clock::time_point now);
+    void closeMenu(bool clearContext, Clock::time_point now, bool notifyServer = true);
     [[nodiscard]] const protocol::TargetOption* firstEnabledOption() const;
     [[nodiscard]] const protocol::TargetOption* findEnabledOption(std::uint32_t optionId) const;
     [[nodiscard]] bool active(Clock::time_point now) const;

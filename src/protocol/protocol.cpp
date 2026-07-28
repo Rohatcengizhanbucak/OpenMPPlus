@@ -132,6 +132,8 @@ class Reader
     case MessageType::UiDocumentOpen:
     case MessageType::UiDocumentClose:
     case MessageType::UiDocumentAction:
+    case MessageType::VehicleState:
+    case MessageType::VehicleClear:
         return true;
     }
     return false;
@@ -656,6 +658,66 @@ bool decodeUiDocumentAction(std::span<const std::uint8_t> bytes,
     request.payload.assign(reinterpret_cast<const char*>(payload.data()), payload.size());
     return request.documentSessionId != 0 && request.documentId != 0 &&
            request.actionId != 0;
+}
+
+std::vector<std::uint8_t> encodeVehicleState(const VehicleState& state)
+{
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(VehicleFlag::Engine) |
+        static_cast<std::uint16_t>(VehicleFlag::Locked) |
+        static_cast<std::uint16_t>(VehicleFlag::Lights);
+    if (state.vehicleId == 0 || state.speedKph > kMaximumVehicleSpeedKph ||
+        state.healthPercent > 100 || state.fuelPercent > 100 ||
+        (state.flags & ~allowedFlags) != 0)
+    {
+        throw std::invalid_argument("OpenMP+ vehicle state is invalid.");
+    }
+
+    Writer writer;
+    writer.u32(state.vehicleId);
+    writer.u16(state.lifetimeMilliseconds);
+    writer.u16(state.speedKph);
+    writer.u8(state.healthPercent);
+    writer.u8(state.fuelPercent);
+    writer.u16(state.flags);
+    return writer.take();
+}
+
+bool decodeVehicleState(std::span<const std::uint8_t> bytes, VehicleState& state)
+{
+    Reader reader(bytes);
+    constexpr std::uint16_t allowedFlags =
+        static_cast<std::uint16_t>(VehicleFlag::Engine) |
+        static_cast<std::uint16_t>(VehicleFlag::Locked) |
+        static_cast<std::uint16_t>(VehicleFlag::Lights);
+    if (!reader.u32(state.vehicleId) || !reader.u16(state.lifetimeMilliseconds) ||
+        !reader.u16(state.speedKph) || !reader.u8(state.healthPercent) ||
+        !reader.u8(state.fuelPercent) || !reader.u16(state.flags) ||
+        reader.remaining() != 0 || state.vehicleId == 0 ||
+        state.speedKph > kMaximumVehicleSpeedKph || state.healthPercent > 100 ||
+        state.fuelPercent > 100 || (state.flags & ~allowedFlags) != 0)
+    {
+        return false;
+    }
+
+    if (state.lifetimeMilliseconds == 0)
+        state.lifetimeMilliseconds = kDefaultVehicleStateLifetimeMilliseconds;
+    state.lifetimeMilliseconds =
+        std::min(state.lifetimeMilliseconds, kMaximumVehicleStateLifetimeMilliseconds);
+    return true;
+}
+
+std::vector<std::uint8_t> encodeVehicleClear(std::uint32_t vehicleId)
+{
+    Writer writer;
+    writer.u32(vehicleId);
+    return writer.take();
+}
+
+bool decodeVehicleClear(std::span<const std::uint8_t> bytes, std::uint32_t& vehicleId)
+{
+    Reader reader(bytes);
+    return reader.u32(vehicleId) && reader.remaining() == 0;
 }
 
 const char* toString(DecodeError error)

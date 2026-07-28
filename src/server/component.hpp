@@ -5,6 +5,7 @@
 #include "openmp_plus/rate_limiter.hpp"
 #include "openmp_plus/session_registry.hpp"
 #include "openmp_plus/target_registry.hpp"
+#include "openmp_plus/vehicle_registry.hpp"
 
 #include <Server/Components/Pawn/pawn.hpp>
 #include <bitstream.hpp>
@@ -59,7 +60,12 @@ class OpenMPPlusComponent final : public IComponent,
                                          protocol::UiDocumentAction action);
     [[nodiscard]] bool publishDocument(int playerId, std::uint32_t documentId);
     [[nodiscard]] bool closeDocument(int playerId);
+    [[nodiscard]] bool setVehicleState(int playerId, protocol::VehicleState state);
+    [[nodiscard]] bool clearVehicleState(int playerId);
+    [[nodiscard]] std::uint64_t playerCapabilities(int playerId) const;
     [[nodiscard]] std::string pawnString(AMX* amx, cell address, std::size_t maximumBytes) const;
+    [[nodiscard]] bool writePawnVersion(AMX* amx, cell majorAddress,
+                                        cell minorAddress, cell patchAddress) const;
 
   private:
     [[nodiscard]] bool handleHello(IPlayer& player, const protocol::Frame& frame);
@@ -85,6 +91,7 @@ class OpenMPPlusComponent final : public IComponent,
     SessionRegistry sessions_;
     TargetRegistry targets_;
     DocumentRegistry documents_;
+    VehicleRegistry vehicles_;
     RateLimiter rateLimiter_;
     std::vector<IPawnScript*> scripts_;
 };

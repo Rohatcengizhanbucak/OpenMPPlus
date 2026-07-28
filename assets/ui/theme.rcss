@@ -263,3 +263,100 @@ body
     color: #607d78;
     text-align: right;
 }
+
+#vehicle-hud
+{
+    position: absolute;
+    right: 18dp;
+    bottom: 18dp;
+    width: 206dp;
+    padding: 13dp 15dp;
+    background-color: #071014e8;
+    border: 1dp #5eead4a8;
+    border-radius: 8dp;
+    color: #e8fffb;
+}
+
+#vehicle-hud.hidden
+{
+    display: none;
+}
+
+.vehicle-identity
+{
+    font-size: 10dp;
+    letter-spacing: 2dp;
+    color: #789a94;
+}
+
+.vehicle-speed
+{
+    margin-top: 2dp;
+    padding-bottom: 7dp;
+    border-bottom: 1dp #5eead43d;
+}
+
+.vehicle-speed-value
+{
+    display: inline-block;
+    width: 67%;
+    font-size: 30dp;
+    color: #5eead4;
+}
+
+.vehicle-speed-unit
+{
+    display: inline-block;
+    width: 30%;
+    font-size: 10dp;
+    color: #9ebfba;
+    text-align: right;
+}
+
+.vehicle-meter
+{
+    margin-top: 6dp;
+    padding: 4dp 7dp;
+    background-color: #10242bd9;
+    border-radius: 4dp;
+}
+
+.vehicle-meter-label
+{
+    display: inline-block;
+    width: 48%;
+    font-size: 10dp;
+    color: #789a94;
+}
+
+.vehicle-meter-value
+{
+    display: inline-block;
+    width: 49%;
+    color: #d7fff8;
+    text-align: right;
+}
+
+.vehicle-flags
+{
+    margin-top: 7dp;
+}
+
+.vehicle-flag
+{
+    display: inline-block;
+    margin-right: 4dp;
+    padding: 2dp 5dp;
+    background-color: #111c20d8;
+    border: 1dp #29413e80;
+    border-radius: 3dp;
+    color: #607d78;
+    font-size: 9dp;
+}
+
+.vehicle-flag.on
+{
+    background-color: #173038f2;
+    border: 1dp #5eead48c;
+    color: #8ff5e4;
+}

@@ -1,34 +1,52 @@
-# Server-authoritative UI
+# Server-Authoritative UI
 
-## Güven modeli
+## Security model
 
-OpenMP+ UI belgeleri istemciden gelen RML veya dosya yolu çalıştırmaz. Sunucu yalnız
-tipli bir veri modeli yollar: document kimliği, süre, slotlar ve izinli aksiyonlar.
-İstemci bu modeli paketli `foundation.rml` şablonunda gösterir.
+OpenMP+ UI documents never execute RML or file paths supplied by a client or
+server. The server sends a bounded typed model: document ID, lifetime, slots, and
+allowed actions. The client renders that model through the packaged
+`foundation.rml` template.
 
-Her yayın için tahmin edilemeyen, sıfır olmayan bir `documentSessionId` üretilir.
-İstemcinin gönderdiği her aksiyon şu sırayla doğrulanır:
+Every publication receives an unpredictable, non-zero `documentSessionId`.
+Client actions are validated in this order:
 
-1. transport session ve artan sequence,
-2. oyuncu için yayınlanmış document session,
-3. document kimliği ve süre sonu,
-4. izinli ve etkin action kimliği,
-5. action ile birebir eşleşen, etkin slot,
-6. action payload izni ve 64 byte sınırı.
+1. transport session and monotonic sequence,
+2. the document session published for that player,
+3. document ID and expiration,
+4. allowed and enabled action ID,
+5. the exact enabled slot associated with the action,
+6. payload permission and the 64-byte payload limit.
 
-Kontrollerden biri başarısızsa `OnPlayerOpenMPPlusDocumentAction` çağrılmaz.
-`CLOSE_ON_SUCCESS` aksiyonu kabul edildiğinde registry kaydı callback'ten önce
-tüketilir; aynı paket tekrar kullanılamaz.
+If any check fails, `OnPlayerOpenMPPlusDocumentAction` is not called. When a
+`CLOSE_ON_SUCCESS` action is accepted, the registry record is consumed before
+the callback, preventing replay of the same request.
 
-## Protokol
+## Limits
 
-- `UI_DOCUMENT_OPEN` (`20`): server -> client
-- `UI_DOCUMENT_CLOSE` (`21`): iki yönlü kapanış
-- `UI_DOCUMENT_ACTION` (`22`): client -> server
+| Field | Limit |
+| --- | ---: |
+| Document title | 64 bytes |
+| Slot label | 40 bytes |
+| Slot value | 64 bytes |
+| Action label | 40 bytes |
+| Action payload | 64 bytes |
+| Slots per document | 16 |
+| Actions per document | 8 |
+| Default lifetime | 30,000 ms |
+| Maximum lifetime | 300,000 ms |
 
-Bir document en fazla 16 slot ve 8 action içerir. Başlık, label, value ve payload
-alanlarının tümü codec katmanında byte sınırına tabidir. Decoder eksik, fazla,
-tekrarlı veya bilinmeyen alan kombinasyonlarını reddeder.
+Duplicate IDs, zero IDs where prohibited, unsupported flags, malformed lengths,
+trailing bytes, and invalid action/slot relationships are rejected.
+
+## Wire messages
+
+| Message | ID | Direction | Purpose |
+| --- | ---: | --- | --- |
+| `UI_DOCUMENT_OPEN` | 20 | server -> client | Publish the typed document snapshot |
+| `UI_DOCUMENT_CLOSE` | 21 | both directions | Close the matching document session |
+| `UI_DOCUMENT_ACTION` | 22 | client -> server | Submit an action for server validation |
+
+Application frames use the transport session and application sequence domain.
 
 ## Pawn API
 
@@ -46,44 +64,87 @@ forward OnPlayerOpenMPPlusDocumentAction(playerid, documentid, actionid,
     slotid, const payload[]);
 ```
 
-Action flag'leri:
+Action flags:
 
 - `OMPPLUS_UI_ACTION_CLOSE_ON_SUCCESS`
 - `OMPPLUS_UI_ACTION_ALLOW_PAYLOAD`
 
-Slot `0`, belirli bir slota bağlı olmayan Close/Confirm gibi document-geneli
-aksiyonlar içindir. Sıfırdan farklı action slot'u daha önce aynı document'e
-eklenmiş olmalıdır.
+Slot `0` is reserved for document-wide actions such as Close or Confirm. Any
+non-zero action slot must already exist in the same pending document.
 
-## Storage örneği
+## Construction lifecycle
 
-`examples/foundation.pwn` içindeki `/ompstorage` komutu iki slotlu bir storage
-belgesi açar. Etkin `Take water` aksiyonu yalnız water slot kimliğiyle kabul
-edilir. Kilitli slot ve ona bağlı action hem istemcide pasiftir hem de registry
-tarafından reddedilir. `Close` action'u slot `0` ve `CLOSE_ON_SUCCESS` kullanır.
+```text
+DocumentBegin
+      |
+      +--> DocumentAddSlot (0..16)
+      |
+      +--> DocumentAddAction (0..8)
+      |
+      +--> DocumentCommit
+                |
+                v
+     published document session
+                |
+       action / close / timeout
+                |
+                v
+             cleared
+```
 
-## İstemci event köprüsü
+Pending construction is server-side. The client sees nothing until `Commit`
+succeeds.
 
-RmlUi callback'i network nesnesine doğrudan dokunmaz. Render thread yalnız
-document session, document, action ve server-owned slot kimliklerini 16 öğelik
-sınırlı kuyruğa yazar. Transport worker güncel snapshot ve süreyi yeniden
-doğrular; yalnız hâlâ izinli event wire paketine çevrilir.
+## Storage example
 
-ESC ve sağ tık document'i kapatıp sunucuya aynı session kimliğiyle close gönderir.
-Chat veya focus kaybında document kaybolmaz fakat modal input lease bırakılır;
-normal gameplay odağı dönünce lease yeniden alınır. Timeout, disconnect ve runtime
-stop yolları da aynı merkezi temizleme yolunu kullanır.
+`examples/foundation.pwn` implements `/ompstorage` with two slots:
 
-## Test kapsamı
+- an enabled water slot with an enabled `Take water` action,
+- a locked slot whose action remains disabled,
+- a document-wide Close action on slot `0` with `CLOSE_ON_SUCCESS`.
 
-- protocol round-trip,
-- her byte sınırında truncation corpus'u,
-- trailing byte ve sahte payload length,
-- maksimumdan büyük payload,
-- yayınlanmamış veya yanlış session/document,
-- bilinmeyen ve devre dışı action,
-- yanlış ve devre dışı slot,
-- izinsiz payload,
-- süre sonu,
-- consumed action replay,
-- istemci stale event ve input lease temizliği.
+The server accepts `Take water` only with its exact slot ID. The disabled
+slot/action pair is both visually unavailable and rejected by the registry.
+
+## Client event bridge
+
+The RmlUi callback never touches RakClient or a feature controller directly.
+The render thread copies only the server-owned document session, document,
+action, and slot IDs into a bounded 16-entry queue.
+
+The transport worker compares each queued event with its current, unexpired
+snapshot. Only a still-allowed event becomes a wire message. The component then
+performs the full server-side registry validation before dispatching Pawn.
+
+ESC and right click close the document and send a close message with the same
+document session. Chat or focus loss releases modal input without discarding the
+document; input can be reacquired when normal gameplay focus returns. Timeout,
+disconnect, handshake loss, visibility loss, and runtime shutdown use the same
+central cleanup path.
+
+## Server implementation checklist
+
+- Gate use on `OMPPLUS_CAPABILITY_UI`.
+- Use stable, non-zero document/slot/action IDs.
+- Keep gameplay state in the gamemode; document values are presentation data.
+- Revalidate gameplay state inside the callback before changing inventory,
+  currency, or ownership.
+- Use short lifetimes for state that becomes stale quickly.
+- Close or republish after the underlying server state changes.
+- Permit payloads only when the action genuinely needs them.
+- Treat payload text as untrusted input even after the transport checks.
+
+## Test coverage
+
+- protocol round trips,
+- truncation at every byte boundary,
+- trailing data and forged payload lengths,
+- oversized payloads,
+- unpublished/wrong session or document,
+- unknown/disabled action,
+- wrong/disabled slot,
+- unauthorized payload,
+- expiration,
+- consumed-action replay,
+- stale client events,
+- input lease cleanup across every close path.

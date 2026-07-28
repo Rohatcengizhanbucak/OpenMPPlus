@@ -1,5 +1,7 @@
 #include "rmlui_d3d9_renderer.hpp"
 
+#include "client_log.hpp"
+
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/FileInterface.h>
 
@@ -7,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <sstream>
 
 namespace omp_plus::client
 {
@@ -61,6 +64,29 @@ bool RmlUiD3D9Renderer::beginFrame(std::uint32_t width, std::uint32_t height)
     width_ = width;
     height_ = height;
 
+    D3DVIEWPORT9 inheritedViewport{};
+    const HRESULT inheritedResult = device_->GetViewport(&inheritedViewport);
+    const D3DVIEWPORT9 viewport{.X = 0,
+                               .Y = 0,
+                               .Width = width,
+                               .Height = height,
+                               .MinZ = 0.0F,
+                               .MaxZ = 1.0F};
+    const HRESULT viewportResult = device_->SetViewport(&viewport);
+    D3DVIEWPORT9 appliedViewport{};
+    const HRESULT appliedResult = device_->GetViewport(&appliedViewport);
+    if (!viewportLogged_.exchange(true))
+    {
+        std::ostringstream message;
+        message << "RmlUi D3D9 viewport: inherited=" << inheritedViewport.X << ','
+                << inheritedViewport.Y << ' ' << inheritedViewport.Width << 'x'
+                << inheritedViewport.Height << " hr=" << std::hex << inheritedResult
+                << " requested=" << width << 'x' << height << " hr=" << viewportResult
+                << " applied=" << std::dec << appliedViewport.X << ',' << appliedViewport.Y
+                << ' ' << appliedViewport.Width << 'x' << appliedViewport.Height
+                << " hr=" << std::hex << appliedResult << '.';
+        ClientLog::instance().write(message.str());
+    }
     static_cast<void>(device_->SetVertexShader(nullptr));
     static_cast<void>(device_->SetPixelShader(nullptr));
     static_cast<void>(device_->SetFVF(kVertexFormat));
@@ -218,6 +244,14 @@ void RmlUiD3D9Renderer::SetScissorRegion(Rml::Rectanglei region)
     if (!device_)
         return;
 
+    if (!scissorLogged_.exchange(true))
+    {
+        std::ostringstream message;
+        message << "RmlUi D3D9 first scissor: " << region.Left() << ',' << region.Top()
+                << " to " << region.Right() << ',' << region.Bottom()
+                << " backbuffer=" << width_ << 'x' << height_ << '.';
+        ClientLog::instance().write(message.str());
+    }
     RECT rectangle{.left = region.Left(),
                    .top = region.Top(),
                    .right = region.Right(),

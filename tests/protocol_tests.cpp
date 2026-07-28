@@ -164,4 +164,29 @@ void runProtocolTests()
     embeddedNullPayload.back() = 1;
     embeddedNullPayload.push_back(0);
     OMP_REQUIRE(!decodeUiDocumentAction(embeddedNullPayload, decodedAction));
+
+    const VehicleState vehicleState{
+        .vehicleId = 411,
+        .lifetimeMilliseconds = 2500,
+        .speedKph = 176,
+        .healthPercent = 81,
+        .fuelPercent = 39,
+        .flags = static_cast<std::uint16_t>(VehicleFlag::Engine | VehicleFlag::Lights)};
+    const std::vector<std::uint8_t> vehiclePayload = encodeVehicleState(vehicleState);
+    VehicleState decodedVehicle;
+    OMP_REQUIRE(decodeVehicleState(vehiclePayload, decodedVehicle));
+    OMP_REQUIRE(decodedVehicle == vehicleState);
+    for (std::size_t size = 0; size < vehiclePayload.size(); ++size)
+    {
+        const std::vector<std::uint8_t> prefix(vehiclePayload.begin(),
+                                               vehiclePayload.begin() + size);
+        OMP_REQUIRE(!decodeVehicleState(prefix, decodedVehicle));
+    }
+    std::vector<std::uint8_t> trailingVehicle = vehiclePayload;
+    trailingVehicle.push_back(0);
+    OMP_REQUIRE(!decodeVehicleState(trailingVehicle, decodedVehicle));
+
+    std::uint32_t clearedVehicle{};
+    OMP_REQUIRE(decodeVehicleClear(encodeVehicleClear(411), clearedVehicle));
+    OMP_REQUIRE(clearedVehicle == 411);
 }

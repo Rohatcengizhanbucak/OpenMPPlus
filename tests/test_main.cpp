@@ -20,6 +20,8 @@ void runUiDebuggerTests();
 void runUiLocalizationTests();
 void runUiScalingTests();
 void runUiVisibilityTests();
+void runVehicleControllerTests();
+void runVehicleRegistryTests();
 
 int main()
 {
@@ -42,6 +44,8 @@ int main()
         runUiLocalizationTests();
         runUiScalingTests();
         runUiVisibilityTests();
+        runVehicleRegistryTests();
+        runVehicleControllerTests();
         std::cout << "OpenMP+ tests passed.\n";
         return 0;
     }

@@ -64,6 +64,8 @@ void clearPlayerRateLimits(RateLimiter& limiter, int playerId)
     limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentOpen));
     limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentClose));
     limiter.erase(rateKey(playerId, protocol::MessageType::UiDocumentAction));
+    limiter.erase(rateKey(playerId, protocol::MessageType::VehicleState));
+    limiter.erase(rateKey(playerId, protocol::MessageType::VehicleClear));
 }
 } // namespace
 
@@ -144,6 +146,7 @@ void OpenMPPlusComponent::reset()
     sessions_.clear();
     targets_.clearAll();
     documents_.clearAll();
+    vehicles_.clearAll();
     rateLimiter_.clear();
 }
 
@@ -152,6 +155,7 @@ void OpenMPPlusComponent::onPlayerConnect(IPlayer& player)
     sessions_.end(player.getID());
     static_cast<void>(targets_.clear(player.getID()));
     static_cast<void>(documents_.clear(player.getID()));
+    static_cast<void>(vehicles_.clear(player.getID()));
     clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
@@ -160,6 +164,7 @@ void OpenMPPlusComponent::onPlayerDisconnect(IPlayer& player, PeerDisconnectReas
     sessions_.end(player.getID());
     static_cast<void>(targets_.clear(player.getID()));
     static_cast<void>(documents_.clear(player.getID()));
+    static_cast<void>(vehicles_.clear(player.getID()));
     clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
@@ -337,6 +342,47 @@ bool OpenMPPlusComponent::closeDocument(int playerId)
                                 protocol::encodeUiDocumentClose(documentSessionId));
 }
 
+bool OpenMPPlusComponent::setVehicleState(int playerId, protocol::VehicleState state)
+{
+    if (!core_ || !isReady(playerId))
+        return false;
+    const std::optional<SessionRegistry::Session> session = sessions_.get(playerId);
+    IPlayer* player = core_->getPlayers().get(playerId);
+    if (!session || !player ||
+        (session->capabilities &
+         static_cast<std::uint64_t>(protocol::Capability::Vehicle)) == 0 ||
+        !vehicles_.set(playerId, state))
+    {
+        return false;
+    }
+
+    if (sendApplicationFrame(*player, protocol::MessageType::VehicleState,
+                             protocol::encodeVehicleState(state)))
+    {
+        return true;
+    }
+    static_cast<void>(vehicles_.clear(playerId));
+    return false;
+}
+
+bool OpenMPPlusComponent::clearVehicleState(int playerId)
+{
+    if (!core_ || !isReady(playerId))
+        return false;
+    IPlayer* player = core_->getPlayers().get(playerId);
+    if (!player)
+        return false;
+    const std::uint32_t vehicleId = vehicles_.clear(playerId).value_or(0);
+    return sendApplicationFrame(*player, protocol::MessageType::VehicleClear,
+                                protocol::encodeVehicleClear(vehicleId));
+}
+
+std::uint64_t OpenMPPlusComponent::playerCapabilities(int playerId) const
+{
+    const std::optional<SessionRegistry::Session> session = sessions_.get(playerId);
+    return session ? session->capabilities : 0;
+}
+
 std::string OpenMPPlusComponent::pawnString(AMX* amx, cell address, std::size_t maximumBytes) const
 {
     const auto iterator = std::find_if(scripts_.begin(), scripts_.end(), [amx](IPawnScript* script)
@@ -361,6 +407,30 @@ std::string OpenMPPlusComponent::pawnString(AMX* amx, cell address, std::size_t 
     return std::string(buffer.data(), bounded);
 }
 
+bool OpenMPPlusComponent::writePawnVersion(AMX* amx, cell majorAddress,
+                                           cell minorAddress, cell patchAddress) const
+{
+    const auto iterator = std::find_if(scripts_.begin(), scripts_.end(), [amx](IPawnScript* script)
+                                       { return script && script->GetAMX() == amx; });
+    if (iterator == scripts_.end())
+        return false;
+
+    cell* major{};
+    cell* minor{};
+    cell* patch{};
+    IPawnScript* script = *iterator;
+    if (script->GetAddr(majorAddress, &major) != AMX_ERR_NONE || !major ||
+        script->GetAddr(minorAddress, &minor) != AMX_ERR_NONE || !minor ||
+        script->GetAddr(patchAddress, &patch) != AMX_ERR_NONE || !patch)
+    {
+        return false;
+    }
+    *major = kVersion.major;
+    *minor = kVersion.minor;
+    *patch = kVersion.patch;
+    return true;
+}
+
 bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& frame)
 {
     if (frame.header.sessionId != 0 || frame.header.sequence != 0)
@@ -372,15 +442,18 @@ bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& fr
 
     constexpr std::uint64_t serverCapabilities = static_cast<std::uint64_t>(
         protocol::Capability::Target | protocol::Capability::UserInterface |
-        protocol::Capability::Diagnostics);
+        protocol::Capability::Vehicle | protocol::Capability::Diagnostics);
 
     std::uint64_t accepted = hello.capabilities & serverCapabilities;
     if (!versionAtLeast(hello.clientVersion, {0, 3, 0}))
         accepted &= ~static_cast<std::uint64_t>(protocol::Capability::Target);
     if (!versionAtLeast(hello.clientVersion, {0, 5, 0}))
         accepted &= ~static_cast<std::uint64_t>(protocol::Capability::UserInterface);
+    if (!versionAtLeast(hello.clientVersion, {1, 0, 0}))
+        accepted &= ~static_cast<std::uint64_t>(protocol::Capability::Vehicle);
     static_cast<void>(targets_.clear(player.getID()));
     static_cast<void>(documents_.clear(player.getID()));
+    static_cast<void>(vehicles_.clear(player.getID()));
     const SessionRegistry::Session session = sessions_.begin(player.getID(), accepted);
 
     const protocol::ServerWelcome welcome{

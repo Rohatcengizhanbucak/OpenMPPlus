@@ -7,6 +7,7 @@
 #include "openmp_plus/ui_debugger.hpp"
 #include "openmp_plus/ui_localization.hpp"
 #include "openmp_plus/ui_scaling.hpp"
+#include "openmp_plus/vehicle_controller.hpp"
 #include "rmlui_d3d9_renderer.hpp"
 #include "rmlui_interfaces.hpp"
 #include "samp_cursor_bridge.hpp"
@@ -102,6 +103,7 @@ class RmlUiRuntime final : public Module
     UiDebuggerState debuggerState_;
     TargetUiModel targetModel_;
     DocumentController::Snapshot documentModel_;
+    VehicleController::Snapshot vehicleModel_;
     std::string localeTag_;
     std::string runtimeStatus_;
     std::string targetModifierKey_;
@@ -112,6 +114,7 @@ class RmlUiRuntime final : public Module
     std::atomic_bool dataModelBound_{false};
     std::atomic_bool visible_{false};
     bool debuggerRequested_{};
+    bool vehicleLayoutLogged_{};
     std::atomic_bool debuggerInitialized_{false};
     std::atomic_bool debuggerVisible_{false};
     std::atomic_bool inputCaptured_{false};

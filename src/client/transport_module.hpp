@@ -5,6 +5,7 @@
 #include "openmp_plus/runtime.hpp"
 #include "openmp_plus/target_controller.hpp"
 #include "openmp_plus/target_ui_model.hpp"
+#include "openmp_plus/vehicle_controller.hpp"
 #include "win32_rak_transport.hpp"
 
 #include <atomic>
@@ -31,6 +32,7 @@ class TransportModule final : public Module
     [[nodiscard]] DocumentController::Snapshot documentSnapshot() const;
     [[nodiscard]] bool
     queueDocumentAction(protocol::UiDocumentActionRequest request);
+    [[nodiscard]] VehicleController::Snapshot vehicleSnapshot() const;
 
   private:
     void run(std::stop_token stopToken);
@@ -46,6 +48,8 @@ class TransportModule final : public Module
                                      DocumentController::Clock::now());
     void drainDocumentActions(DocumentController::Clock::time_point now);
     void clearDocumentActions();
+    void publishVehicleSnapshot(VehicleController::Clock::time_point now =
+                                    VehicleController::Clock::now());
 
     static constexpr std::size_t kMaxQueuedTargetSelections = 16;
     static constexpr std::size_t kMaxQueuedDocumentActions = 16;
@@ -54,6 +58,7 @@ class TransportModule final : public Module
     ConnectionController controller_{transport_};
     TargetController target_;
     DocumentController document_;
+    VehicleController vehicle_;
     std::jthread worker_;
     std::atomic_bool active_{false};
     std::atomic_bool ready_{false};
@@ -66,5 +71,7 @@ class TransportModule final : public Module
     DocumentController::Snapshot documentSnapshot_;
     std::mutex documentActionMutex_;
     std::deque<protocol::UiDocumentActionRequest> documentActions_;
+    mutable std::mutex vehicleSnapshotMutex_;
+    VehicleController::Snapshot vehicleSnapshot_;
 };
 } // namespace omp_plus::client

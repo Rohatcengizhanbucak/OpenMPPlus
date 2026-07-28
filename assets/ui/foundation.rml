@@ -10,6 +10,27 @@
                 <div class="detail">{{runtime_status}}</div>
             </div>
 
+            <div id="vehicle-hud" data-class-hidden="!vehicle_active">
+                <div class="vehicle-identity">VEH {{vehicle_id}}</div>
+                <div class="vehicle-speed">
+                    <span class="vehicle-speed-value">{{vehicle_speed}}</span>
+                    <span class="vehicle-speed-unit">KM/H</span>
+                </div>
+                <div class="vehicle-meter">
+                    <span class="vehicle-meter-label">HP</span>
+                    <span class="vehicle-meter-value">{{vehicle_health}}%</span>
+                </div>
+                <div class="vehicle-meter">
+                    <span class="vehicle-meter-label">FUEL</span>
+                    <span class="vehicle-meter-value">{{vehicle_fuel}}%</span>
+                </div>
+                <div class="vehicle-flags">
+                    <span class="vehicle-flag" data-class-on="vehicle_engine">ENG</span>
+                    <span class="vehicle-flag" data-class-on="vehicle_locked">LOCK</span>
+                    <span class="vehicle-flag" data-class-on="vehicle_lights">LIGHT</span>
+                </div>
+            </div>
+
             <div id="target-prompt"
                  data-if="target_active &amp;&amp; target_prompt_visible &amp;&amp; !target_menu_open">
                 <div class="target-title">{{target_title}}</div>
@@ -55,6 +76,7 @@
                 </div>
                 <div class="document-footer">ESC / RMB</div>
             </div>
+
         </div>
     </body>
 </rml>

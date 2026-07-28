@@ -28,6 +28,7 @@ bool TransportModule::start()
         return true;
 
     ready_.store(false);
+    targetMenuOpen_.store(false);
     {
         std::lock_guard lock(targetSnapshotMutex_);
         targetSnapshot_ = {};
@@ -56,6 +57,7 @@ void TransportModule::stop() noexcept
 void TransportModule::requestStop() noexcept
 {
     ready_.store(false);
+    targetMenuOpen_.store(false);
     active_.store(false);
     clearTargetSelections();
     if (worker_.joinable())
@@ -65,6 +67,11 @@ void TransportModule::requestStop() noexcept
 bool TransportModule::isReady() const
 {
     return ready_.load();
+}
+
+bool TransportModule::isTargetMenuOpen() const
+{
+    return targetMenuOpen_.load();
 }
 
 TargetController::Snapshot TransportModule::targetSnapshot() const
@@ -197,6 +204,7 @@ void TransportModule::handleApplicationFrame(const protocol::Frame& frame,
 void TransportModule::publishTargetSnapshot(TargetController::Clock::time_point now)
 {
     TargetController::Snapshot snapshot = target_.snapshot(now);
+    targetMenuOpen_.store(snapshot.menuOpen);
     std::lock_guard lock(targetSnapshotMutex_);
     if (targetSnapshot_ != snapshot)
         targetSnapshot_ = std::move(snapshot);
@@ -240,15 +248,10 @@ void TransportModule::clearTargetSelections()
 
 TargetController::InputState TransportModule::readTargetInput() const
 {
-    const bool movement = keyDown('W') || keyDown('A') || keyDown('S') || keyDown('D') ||
-                          keyDown(VK_UP) || keyDown(VK_DOWN) || keyDown(VK_LEFT) ||
-                          keyDown(VK_RIGHT) || keyDown(VK_SPACE) || keyDown(VK_SHIFT) ||
-                          keyDown(VK_CONTROL);
     return {.focused = Win32RakTransport::isGameFocused(),
             .textInput = transport_.isTextInputActive(),
             .alt = keyDown(VK_MENU),
             .escape = keyDown(VK_ESCAPE),
-            .rightMouse = keyDown(VK_RBUTTON),
-            .movement = movement};
+            .rightMouse = keyDown(VK_RBUTTON)};
 }
 } // namespace omp_plus::client

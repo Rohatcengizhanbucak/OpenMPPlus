@@ -11,6 +11,7 @@
 namespace omp_plus::client
 {
 class D3D9RenderBackend;
+class GameInputModule;
 class RmlUiRuntime;
 class TransportModule;
 } // namespace omp_plus::client
@@ -43,6 +44,7 @@ class ClientRuntime
     Runtime runtime_;
     InputManager input_;
     D3D9RenderBackend* renderModule_{};
+    GameInputModule* gameInputModule_{};
     RmlUiRuntime* rmlUiModule_{};
     TransportModule* transportModule_{};
     std::atomic_bool running_{false};

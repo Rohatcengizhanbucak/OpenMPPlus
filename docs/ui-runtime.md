@@ -103,6 +103,24 @@ gösterim sayacını ve önceki clip rectangle'ını saklar. Menü kapanınca, U
 gizlenince veya runtime durunca tuş durumu bırakılır, cursor sayacı dengelenir ve
 önceki clip alanı geri yüklenir.
 
+0.4.6 ile modal input lease'i fiziksel GTA input katmanına da uygulanır. Yalnız
+diskteki GTA SA 1.0 US imzası eşleştiğinde `CPad::UpdatePads` girişine sahiplik
+kontrollü bir trampoline kurulur. Giriş başka bir ASI tarafından `E9` detour ile
+yakalanmışsa mevcut hedef özgün zincir olarak korunur ve OpenMP+ temizliği onun
+ardından çalışır. Özgün update tamamlandıktan sonra iki pad'in current/old
+controller state'leri, geçici keyboard/joystick/mouse state'leri ve global
+keyboard/mouse buffer'ları temizlenir. Modal kapanışında ESC, ALT ve fare tuşları
+fiziksel olarak bırakılana kadar temizlik sürer; ardından dört frame geçiş
+temizliği uygulanır. Böylece düşük FPS veya uzun basış aynı ESC kenarını GTA
+pause menüsüne, aynı fare kenarını da ateş/nişan kontrolüne sızdıramaz.
+
+GTA executable'ın `USER32!SetCursorPos` IAT slot'u da sahiplik kontrolüyle
+değiştirilir. Modal açıkken cursor merkezleme çağrısı başarılı kabul edilip
+uygulanmaz; modal kapalıyken özgün fonksiyona zincirlenir. Kapanışta yalnız slot
+hâlâ runtime hook'unu gösteriyorsa geri yüklenir. Bu iki katman tıklamanın kamerayı
+döndürmesini, WASD'nin karakteri hareket ettirmesini ve ESC'nin aynı anda GTA
+pause menüsünü açmasını engeller.
+
 ## Görünürlük kapısı
 
 Passive UI yalnız istemci transport handshake'i `ready` durumundayken, GTA oyuncu
@@ -158,3 +176,13 @@ kuyruğa yazdı, transport worker aynı context için `option=1` event'ini kabul
 ve server `TARGET_CLEAR` döndürdü. Model `active=0` durumuna geçerken modal mouse
 yaşam döngüsü bırakıldı. Strict Release/Win32 build ile core ve client-load smoke
 testlerinin ikisi de geçti.
+
+0.4.6 Release/Win32 paketi etkin VirtualStore kurulumuna taşındı ve ASI hash'i
+build çıktısıyla eşleşti. GTA SA 1.0 US açılış logu `CPad neutralize` ile
+`cursor-warp guard` katmanlarının birlikte kurulduğunu doğruladı. Aynı paketin
+server component'i `0.4.6.0` olarak yüklendi; 30 saniyelik Pawn örneği derlenip
+canlı filterscript ile hash eşitliği doğrulandı. Core ve client-load smoke
+testlerinin ikisi de geçti. Gerçek SA-MP oturumunda modal input blokajı açılışla
+aynı frame zincirinde etkinleşti; cursor farklı ekran noktalarında hareket ederken
+modal açık kaldı ve seçenek tıklaması worker ile server doğrulamasından geçip
+`TARGET_CLEAR` ile tamamlandı.

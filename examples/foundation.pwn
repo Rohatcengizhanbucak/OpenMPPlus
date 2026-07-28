@@ -7,12 +7,12 @@
 static ShowFoundationTarget(playerid)
 {
     OMPPlus_TargetBegin(playerid, FOUNDATION_TARGET_ID, "OpenMP+ Target",
-        5000);
+        30000);
     OMPPlus_TargetAddOption(playerid, FOUNDATION_TARGET_ID,
         FOUNDATION_OPTION_TEST, "Run test action");
     OMPPlus_TargetCommit(playerid, FOUNDATION_TARGET_ID);
     SendClientMessage(playerid, 0x74D9FFFF,
-        "OpenMP+ target ready. Press ALT, then click the action within five seconds.");
+        "OpenMP+ target ready. Press ALT, then click the action within 30 seconds.");
 }
 
 main()

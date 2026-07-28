@@ -67,11 +67,14 @@ döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 
 ## Mevcut aşama
 
-`0.4.5-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
+`0.4.6-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i üzerinde
 gerçek RmlUi Core context'i, FreeType font motoru, kök-sınırlı asset katmanı,
 yükleme/menü durumlarında fail-closed görünürlük kapısı ve server-owned target
 snapshot'ını kullanan RmlUi data model binding'i. Modal seçenek event'leri
 sınırlı render-to-worker kuyruğunda yeniden doğrulanarak server'a gönderilir.
+Modal açıkken GTA pad/keyboard/mouse state'i frame sonunda nötrlenir ve oyunun
+cursor merkezleme çağrısı engellenir; böylece tıklama kamerayı veya karakteri
+hareket ettirmez. ESC yalnızca modalı kapatır, hareket tuşları modalı kapatmaz.
 
 Sıradaki iş, DPI ve safe-zone ölçeklemesidir.
 

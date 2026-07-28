@@ -27,7 +27,6 @@ class TargetController
         bool alt{};
         bool escape{};
         bool rightMouse{};
-        bool movement{};
     };
 
     struct Snapshot

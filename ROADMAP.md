@@ -36,15 +36,15 @@ ayrı socket açmaz ve yalnızca oyunun mevcut RakClient nesline bağlanır.
 - [x] Server-owned target context
 - [x] Süreli option listesi
 - [x] Prompt ve modal menu ayrımı
-- [x] Movement, chat, focus ve ESC davranışları
+- [x] Modal input, chat, focus ve ESC davranışları
 - [x] Pawn callback
 - [x] Bozuk/stale selection testleri
 
 Çıkış kapısı: Hiçbir kapanış yolunda keyboard, mouse veya game-controls lease'i
 takılı kalmamalıdır.
 
-Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi movement, chat,
-focus, ESC, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
+Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi chat, focus, ESC,
+sağ tık, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
 Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
 
 0.3.2 düzeltmesi: SA-MP RakClient vtable içindeki raw-data ve BitStream RPC
@@ -58,6 +58,7 @@ yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyord
 - [x] RmlUi context ve asset katmanı
 - [x] Data model binding
 - [x] Event bridge
+- [x] Modal input ownership ve GTA kontrol izolasyonu
 - [ ] DPI ve safe-zone ölçekleme
 - [ ] Localization
 - [ ] Geliştirme debugger'ı
@@ -104,6 +105,15 @@ ALT ile modal duruma geçti. Sol tık RmlUi tarafından `option=1` olarak kuyru�
 alındı, transport worker aynı context/target/option üçlüsünü kabul etti ve server
 seçimi tükettikten sonra `TARGET_CLEAR` döndürdü. Menü kapanışında modal cursor
 durumu ve input lease'i aynı frame zincirinde bırakıldı.
+
+0.4.6 düzeltmesi: Modal görünürken GTA SA 1.0 US `CPad::UpdatePads` çıkışındaki
+pad, keyboard ve mouse state'i nötrlenir; kapanıştan sonra dört frame geçiş
+temizliği uygulanır. ESC, ALT ve fare tuşları fiziksel olarak bırakılmadan bu
+geçiş başlamaz. GTA executable içindeki `SetCursorPos` import'u yalnız modal
+ömrü boyunca korunur, bu nedenle oyun cursor'u merkeze çekemez ve tıklama kameraya
+gitmez. ESC ham input'ta target controller tarafından tüketilirken nötrlenen oyun
+state'i pause menüsüne ulaşmaz. WASD/hareket tuşları artık modal context'i kapatmaz;
+örnek target süresi 30 saniyeye çıkarılmıştır.
 
 ## 0.5 — Server-authoritative UI
 

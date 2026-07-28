@@ -61,12 +61,17 @@ void runTargetControllerTests()
     modal.tick({.alt = true}, start + 1ms);
     OMP_REQUIRE(modal.snapshot(start + 2ms).menuOpen);
     OMP_REQUIRE(modalInput.snapshot(start + 2ms).blocksGameControls);
-    modal.tick({.movement = true}, start + 3ms);
-    OMP_REQUIRE(!modal.snapshot(start + 4ms).active);
-    OMP_REQUIRE(!modalInput.snapshot(start + 4ms).blocksGameControls);
+    modal.tick({}, start + 3ms);
+    OMP_REQUIRE(modal.snapshot(start + 4ms).menuOpen);
+    OMP_REQUIRE(modalInput.snapshot(start + 4ms).blocksGameControls);
+    OMP_REQUIRE(modalInput.activeLeaseCount() == 1);
+    OMP_REQUIRE(modes.size() == 1);
+    OMP_REQUIRE(modes[0].opened);
+    modal.tick({.rightMouse = true}, start + 5ms);
+    OMP_REQUIRE(!modal.snapshot(start + 6ms).active);
+    OMP_REQUIRE(!modalInput.snapshot(start + 6ms).blocksGameControls);
     OMP_REQUIRE(modalInput.activeLeaseCount() == 0);
     OMP_REQUIRE(modes.size() == 2);
-    OMP_REQUIRE(modes[0].opened);
     OMP_REQUIRE(!modes[1].opened);
 
     OMP_REQUIRE(modal.applyContext(context(30), start + 10ms));

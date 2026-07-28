@@ -121,7 +121,7 @@ inline constexpr std::size_t kMaximumTargetTitleBytes = 48;
 inline constexpr std::size_t kMaximumTargetLabelBytes = 48;
 inline constexpr std::size_t kMaximumTargetOptions = 8;
 inline constexpr std::uint16_t kDefaultTargetLifetimeMilliseconds = 1000;
-inline constexpr std::uint16_t kMaximumTargetLifetimeMilliseconds = 5000;
+inline constexpr std::uint16_t kMaximumTargetLifetimeMilliseconds = 30000;
 
 struct TargetOption
 {

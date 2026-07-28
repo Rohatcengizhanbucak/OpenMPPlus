@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.5
+    VERSION 0.4.6
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -103,6 +103,7 @@ if(OPENMP_PLUS_BUILD_CLIENT)
         src/client/client_runtime.cpp
         src/client/d3d9_render_backend.cpp
         src/client/dllmain.cpp
+        src/client/game_input_module.cpp
         src/client/gta_ui_state.cpp
         src/client/rmlui_d3d9_renderer.cpp
         src/client/rmlui_interfaces.cpp

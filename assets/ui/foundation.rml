@@ -27,7 +27,7 @@
                 <span class="target-index">{{it_index + 1}}</span>
                 {{option.label}}
             </div>
-            <div class="target-footer">ESC or movement to close</div>
+            <div class="target-footer">ESC or right click to close</div>
         </div>
     </body>
 </rml>

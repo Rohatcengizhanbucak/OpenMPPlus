@@ -24,6 +24,7 @@ class TransportModule final : public Module
     void stop() noexcept override;
     void requestStop() noexcept;
     [[nodiscard]] bool isReady() const;
+    [[nodiscard]] bool isTargetMenuOpen() const;
     [[nodiscard]] TargetController::Snapshot targetSnapshot() const;
     [[nodiscard]] bool queueTargetSelection(TargetUiSelection selection);
 
@@ -45,6 +46,7 @@ class TransportModule final : public Module
     std::jthread worker_;
     std::atomic_bool active_{false};
     std::atomic_bool ready_{false};
+    std::atomic_bool targetMenuOpen_{false};
     mutable std::mutex targetSnapshotMutex_;
     TargetController::Snapshot targetSnapshot_;
     std::mutex targetSelectionMutex_;

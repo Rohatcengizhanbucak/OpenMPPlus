@@ -56,4 +56,10 @@ void runTargetRegistryTests()
         registry.select(7, {.contextId = 102, .targetId = 10, .optionId = 1}, start).validation ==
         TargetRegistry::Validation::Accepted);
     OMP_REQUIRE(!registry.get(7).has_value());
+
+    OMP_REQUIRE(registry.begin(7, 11, "Long target", 60000, 0, start));
+    const auto bounded = registry.get(7);
+    OMP_REQUIRE(bounded.has_value());
+    OMP_REQUIRE(bounded->lifetimeMilliseconds ==
+                protocol::kMaximumTargetLifetimeMilliseconds);
 }

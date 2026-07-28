@@ -51,7 +51,7 @@ void TargetController::tick(const InputState& inputState, Clock::time_point now)
         {
             closeMenu(false, now);
         }
-        else if (inputState.escape || inputState.rightMouse || inputState.movement)
+        else if (inputState.escape || inputState.rightMouse)
         {
             closeMenu(true, now);
         }

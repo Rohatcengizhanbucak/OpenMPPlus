@@ -2,6 +2,7 @@
 
 #include "client_log.hpp"
 #include "d3d9_render_backend.hpp"
+#include "game_input_module.hpp"
 #include "openmp_plus/protocol.hpp"
 #include "rmlui_runtime.hpp"
 #include "transport_module.hpp"
@@ -73,6 +74,11 @@ bool ClientRuntime::initialize()
             return false;
 
         if (!runtime_.add(std::move(transport)))
+            return false;
+
+        auto gameInput = std::make_unique<GameInputModule>(*transportModule_);
+        gameInputModule_ = gameInput.get();
+        if (!runtime_.add(std::move(gameInput)))
             return false;
     }
 

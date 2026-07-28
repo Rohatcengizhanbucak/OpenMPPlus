@@ -26,7 +26,7 @@ passive prompt
       |
       | ALT
       v
-modal menu ---- ESC / movement ----> cleared
+modal menu ---- ESC / right click --> cleared
       |
       +---- chat / focus loss -----> passive prompt
       |
@@ -35,8 +35,9 @@ modal menu ---- ESC / movement ----> cleared
 
 Passive prompt input lease almaz ve oyun kontrollerini engellemez. Modal menü
 keyboard, mouse ve game-controls kaynaklarını 650 milisaniyelik yenilenen lease
-ile alır. Movement, ESC, sağ tık, focus kaybı, chat açılması, context süresinin
-dolması, disconnect ve runtime kapanışı lease'i bırakır.
+ile alır. ESC, sağ tık, focus kaybı, chat açılması, context süresinin dolması,
+disconnect ve runtime kapanışı lease'i bırakır. WASD, ok, zıplama ve benzeri oyun
+tuşları menüyü kapatmaz; modal açıkken bu girdiler GTA'ya iletilmez.
 
 `OMPPLUS_TARGET_FLAG_DIRECT_SELECT` kullanılırsa ALT ilk etkin seçeneği doğrudan
 gönderir; modal lease oluşmaz. Bu yol 0.3 sürümünde render katmanından bağımsız
@@ -70,11 +71,11 @@ Sınırlar:
 - En fazla 8 seçenek
 - Başlık en fazla 48 byte
 - Option etiketi en fazla 48 byte
-- Context ömrü en fazla 5000 milisaniye
+- Context ömrü en fazla 30000 milisaniye
 - Yinelenen veya sıfır option kimliği reddedilir
 
 Çalışan modal tıklama örneği `examples/foundation.pwn` içindedir. Oyunda
-`/omptarget` komutu aynı beş saniyelik context'i yeniden yayınlar.
+`/omptarget` komutu aynı 30 saniyelik context'i yeniden yayınlar.
 
 ## Protokol mesajları
 

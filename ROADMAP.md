@@ -47,8 +47,10 @@ Doğrulama: Direct-select uçtan uca çalışır. Modal durum makinesi movement,
 focus, ESC, timeout, disconnect ve shutdown testlerinde bütün lease'leri bırakır.
 Görsel menü 0.4 render katmanında bu snapshot üzerine kurulacaktır.
 
-0.3.1 düzeltmesi: SA-MP RakClient vtable içindeki BitStream ve raw-data RPC
-overload sırası gerçek istemci ABI düzeniyle eşleştirildi.
+0.3.2 düzeltmesi: SA-MP RakClient vtable içindeki raw-data ve BitStream RPC
+overload sırası gerçek istemci ABI düzeniyle eşleştirildi; gönderim sahiplik
+almayan ABI-uyumlu BitStream görünümüne geçirildi. Ham frame'in BitStream gibi
+yorumlanması ilk HELLO paketinde `samp.dll + 0x1FAC9` çökmesine yol açıyordu.
 
 ## 0.4 — UI runtime
 

@@ -47,6 +47,18 @@ class Win32RakTransport final : public IClientTransport
         PlayerId sender;
     };
 
+    // RakNet 3 BitStream's leading ABI fields. The view borrows frame storage for the
+    // duration of the synchronous RPC call and therefore must never own or free data.
+    struct BorrowedBitStream
+    {
+        unsigned int numberOfBitsUsed;
+        unsigned int numberOfBitsAllocated;
+        unsigned int readOffset;
+        unsigned char* data;
+        bool copyData;
+    };
+    static_assert(offsetof(BorrowedBitStream, data) == 12);
+
     using RpcHandler = void(__cdecl*)(RpcParameters*);
 
     class RakClientInterface
@@ -77,11 +89,10 @@ class Win32RakTransport final : public IClientTransport
         virtual void RegisterAsRemoteProcedureCall(int*, RpcHandler) = 0;
         virtual void RegisterClassMemberRPC(int*, void*) = 0;
         virtual void UnregisterAsRemoteProcedureCall(int*) = 0;
-        // SA-MP's RakClient vtable stores the BitStream overload before the raw-data overload.
-        // These names are intentionally distinct so overload resolution cannot select the wrong
-        // ABI slot.
-        virtual bool RPCBitStream(int*, void*, int, int, char, bool) = 0;
+        // SA-MP's RakClient vtable stores the raw-data overload before the BitStream overload.
+        // Keep distinct names: changing this order sends raw frame memory to the BitStream ABI.
         virtual bool RPCRaw(int*, const char*, unsigned int, int, int, char, bool) = 0;
+        virtual bool RPCBitStream(int*, void*, int, int, char, bool) = 0;
         virtual bool RPCTargeted(int*, void*, int, int, char, bool, NetworkId) = 0;
     };
 

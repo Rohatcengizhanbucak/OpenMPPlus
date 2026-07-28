@@ -132,16 +132,23 @@ bool Win32RakTransport::send(std::span<const std::uint8_t> frame)
         return false;
     }
 
-    if (!firstSendLogged_)
-        ClientLog::instance().write("Sending first frame through raw RPC vtable slot 26.");
+    BorrowedBitStream bitStream{
+        .numberOfBitsUsed = static_cast<unsigned int>(frame.size() * 8U),
+        .numberOfBitsAllocated = static_cast<unsigned int>(frame.size() * 8U),
+        .readOffset = 0,
+        .data = const_cast<unsigned char*>(frame.data()),
+        .copyData = false,
+    };
 
-    const bool sent = client_->RPCRaw(&rpcId_, reinterpret_cast<const char*>(frame.data()),
-                                      static_cast<unsigned int>(frame.size() * 8U), kHighPriority,
-                                      kReliableOrdered, 0, false);
+    if (!firstSendLogged_)
+        ClientLog::instance().write("Sending first frame through BitStream RPC vtable slot 26.");
+
+    const bool sent =
+        client_->RPCBitStream(&rpcId_, &bitStream, kHighPriority, kReliableOrdered, 0, false);
     if (!firstSendLogged_)
     {
-        ClientLog::instance().write(sent ? "First raw RPC send completed."
-                                         : "First raw RPC send returned failure.");
+        ClientLog::instance().write(sent ? "First BitStream RPC send completed."
+                                         : "First BitStream RPC send returned failure.");
         firstSendLogged_ = true;
     }
     return sent;

@@ -62,7 +62,7 @@ bakın. İstemci bağlantı matrisi ve güvenlik sınırları
 
 ## Mevcut aşama
 
-`0.3.1-target`: Server-owned süreli target context'i, tek kullanımlık doğrulanmış
+`0.3.2-target`: Server-owned süreli target context'i, tek kullanımlık doğrulanmış
 selection, Pawn API'si ve input lease güvenliği.
 
 Sıradaki aşama, target snapshot'ını kullanan D3D9/RmlUi render ve data model

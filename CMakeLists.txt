@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.3.2
+    VERSION 0.4.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -62,16 +62,20 @@ if(OPENMP_PLUS_BUILD_CLIENT)
     if(NOT WIN32)
         message(FATAL_ERROR "The client library currently supports Windows only.")
     endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+        message(FATAL_ERROR "The GTA: San Andreas client library must be built for Win32.")
+    endif()
 
     add_library(openmp_plus_client SHARED
         src/client/client_log.cpp
         src/client/client_runtime.cpp
+        src/client/d3d9_render_backend.cpp
         src/client/dllmain.cpp
         src/client/transport_module.cpp
         src/client/win32_rak_transport.cpp
     )
     target_include_directories(openmp_plus_client PRIVATE include src/client)
-    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core)
+    target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core d3d9)
     target_compile_definitions(openmp_plus_client PRIVATE
         WIN32_LEAN_AND_MEAN
         NOMINMAX

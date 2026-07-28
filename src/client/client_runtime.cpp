@@ -1,6 +1,7 @@
 #include "client_runtime.hpp"
 
 #include "client_log.hpp"
+#include "d3d9_render_backend.hpp"
 #include "openmp_plus/protocol.hpp"
 #include "transport_module.hpp"
 
@@ -56,6 +57,11 @@ bool ClientRuntime::initialize()
 
     if (runtime_.moduleCount() == 0)
     {
+        auto render = std::make_unique<D3D9RenderBackend>();
+        renderModule_ = render.get();
+        if (!runtime_.add(std::move(render)))
+            return false;
+
         auto transport = std::make_unique<TransportModule>(input_);
         transportModule_ = transport.get();
         if (!runtime_.add(std::move(transport)))
@@ -98,6 +104,8 @@ void ClientRuntime::shutdown() noexcept
 void ClientRuntime::requestStop() noexcept
 {
     shutdownRequested_.store(true);
+    if (renderModule_)
+        renderModule_->requestStop();
     if (transportModule_)
         transportModule_->requestStop();
 }

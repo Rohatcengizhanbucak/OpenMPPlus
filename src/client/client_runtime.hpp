@@ -10,8 +10,9 @@
 
 namespace omp_plus::client
 {
+class D3D9RenderBackend;
 class TransportModule;
-}
+} // namespace omp_plus::client
 
 namespace omp_plus::client
 {
@@ -40,6 +41,7 @@ class ClientRuntime
     mutable std::mutex mutex_;
     Runtime runtime_;
     InputManager input_;
+    D3D9RenderBackend* renderModule_{};
     TransportModule* transportModule_{};
     std::atomic_bool running_{false};
 };

@@ -57,16 +57,16 @@ out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
 Mimari ayrıntıları için [docs/architecture.md](docs/architecture.md) dosyasına
 bakın. İstemci bağlantı matrisi ve güvenlik sınırları
 [docs/client-transport.md](docs/client-transport.md) içinde, target güven modeli
-[docs/target-interaction.md](docs/target-interaction.md) içinde, milestone planı
+[docs/target-interaction.md](docs/target-interaction.md) içinde, UI render yaşam
+döngüsü [docs/ui-runtime.md](docs/ui-runtime.md) içinde, milestone planı
 [ROADMAP.md](ROADMAP.md) içinde tutulur.
 
 ## Mevcut aşama
 
-`0.3.2-target`: Server-owned süreli target context'i, tek kullanımlık doğrulanmış
-selection, Pawn API'si ve input lease güvenliği.
+`0.4.0-ui`: GTA SA 1.0 US cihazına bağlanan D3D9 frame/reset backend'i ile
+server-owned target ve input temeli.
 
-Sıradaki aşama, target snapshot'ını kullanan D3D9/RmlUi render ve data model
-katmanıdır.
+Sıradaki iş, bu backend üzerinde RmlUi context ve asset katmanını kurmaktır.
 
 Minimal Pawn kullanımı:
 

@@ -54,6 +54,11 @@ Bağlantı durum makinesi, platforma bağımlı adaptörden ayrıdır. Bu sayede
 handshake, reconnect, heartbeat ve yüz döngülük session temizleme davranışı
 normal test executable'ında doğrulanır.
 
+D3D9 render backend'i de ayrı bir runtime modülüdür. GTA cihazı hazır olana kadar
+bekler; render thread'inde frame callback'i, device-lost ve device-reset olayları
+üretir. Feature ve UI katmanları D3D9 hook adreslerini bilmez. Her render callback'i
+öncesinde alınan state block sonrasında geri uygulanır.
+
 ### Server component
 
 Component open.mp'nin component ve network yüzeylerine bağlanır. İlk transport

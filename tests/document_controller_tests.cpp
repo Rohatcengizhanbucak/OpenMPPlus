@@ -57,7 +57,11 @@ void runDocumentControllerTests()
     OMP_REQUIRE(input.snapshot(start).blocksGameControls);
 
     protocol::UiDocumentActionRequest valid{
-        .documentSessionId = 100, .documentId = 40, .actionId = 1, .slotId = 1};
+        .documentSessionId = 100,
+        .documentId = 40,
+        .actionId = 1,
+        .slotId = 1,
+        .payload = {}};
     OMP_REQUIRE(isUiDocumentActionAllowed(snapshot, valid));
     OMP_REQUIRE(controller.perform(valid, start + 1ms));
     OMP_REQUIRE(actions.size() == 1);
@@ -88,7 +92,11 @@ void runDocumentControllerTests()
 
     OMP_REQUIRE(controller.applyOpen(document(200), start + 10ms));
     const protocol::UiDocumentActionRequest close{
-        .documentSessionId = 200, .documentId = 40, .actionId = 2, .slotId = 0};
+        .documentSessionId = 200,
+        .documentId = 40,
+        .actionId = 2,
+        .slotId = 0,
+        .payload = {}};
     OMP_REQUIRE(controller.perform(close, start + 11ms));
     OMP_REQUIRE(!controller.snapshot(start + 12ms).active);
     OMP_REQUIRE(input.activeLeaseCount() == 0);

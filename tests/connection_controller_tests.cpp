@@ -221,7 +221,8 @@ void runConnectionControllerTests()
     const UiDocumentActionRequest action{.documentSessionId = 900,
                                          .documentId = 901,
                                          .actionId = 2,
-                                         .slotId = 1};
+                                         .slotId = 1,
+                                         .payload = {}};
     OMP_REQUIRE(applicationController.sendApplication(
         MessageType::UiDocumentAction, encodeUiDocumentAction(action), start + 6ms));
     const Frame sentAction = decodeSent(applicationTransport, 2);

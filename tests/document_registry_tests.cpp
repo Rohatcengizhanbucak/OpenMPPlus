@@ -24,7 +24,8 @@ void runDocumentRegistryTests()
                      {.documentSessionId = draft->documentSessionId,
                       .documentId = 10,
                       .actionId = 1,
-                      .slotId = 1},
+                      .slotId = 1,
+                      .payload = {}},
                      start)
             .validation == DocumentRegistry::Validation::NotPublished);
     OMP_REQUIRE(registry.addSlot(

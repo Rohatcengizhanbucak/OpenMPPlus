@@ -96,15 +96,31 @@ body
     margin-top: 8dp;
     padding: 7dp 9dp;
     background-color: #173038d8;
+    border: 1dp #5eead43d;
     border-radius: 5dp;
     color: #e8fffb;
     cursor: pointer;
+}
+
+.target-option:hover
+{
+    background-color: #24545ff2;
+    border: 1dp #5eead4d9;
+    color: #ffffff;
+}
+
+.target-option:hover .target-index
+{
+    background-color: #5eead44d;
+    border: 1dp #8ff5e4c8;
+    color: #d7fff8;
 }
 
 .target-option.disabled
 {
     color: #718b87;
     background-color: #111c20d8;
+    border: 1dp #29413e80;
     cursor: unavailable;
     pointer-events: none;
 }

@@ -139,6 +139,11 @@ artık aynı SA-MP cursor'unu korur. Modal kapanışından sonra gerçekleşen h
 reset'i de native cursor'a ulaşamaz. RmlUi cursor güncellemelerine yalnız fallback
 modal gerçekten açıkken izin verilir.
 
+0.4.10 görünüm iyileştirmesi: Etkin target seçenekleri hover sırasında daha açık
+turkuaz arka plan, belirgin çerçeve ve parlak index rozeti kullanır. Normal durumda
+aynı kalınlıkta saydam çerçeve bulunduğu için hover geçişi yerleşimi oynatmaz;
+disabled seçenekler bu efekti almaz.
+
 ## 0.5 — Server-authoritative UI
 
 - [ ] Document session registry

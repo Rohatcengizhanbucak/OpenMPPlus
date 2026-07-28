@@ -133,6 +133,10 @@ uygulanır. Bu kapı `cursor: pointer`, unavailable ve diğer hover stillerinin
 SA-MP Direct3D cursor'unu ezmesini engeller. Modal kapanışını izleyen context
 update'ındaki hover reset'i de Win32 cursor'u yeniden görünür yapamaz.
 
+Etkin target option hover durumu arka planı, sabit genişlikteki çerçeveyi ve index
+rozetini birlikte vurgular. Disabled option `pointer-events: none` kullandığı için
+aynı hover durumuna girmez.
+
 Profil veya runtime pointer doğrulanamazsa sabit offset çağrısı yapılmaz.
 Fallback, Direct3D cursor sahipliğini önceki görünürlük değerine göre izler;
 Win32 display counter, clip rectangle ve oyun merkezi geri yükleme korumalarını
@@ -219,3 +223,9 @@ SHA-256 değeri eşleşti. Gerçek DL-R1 oturumunda target modalı SA-MP cursor 
 Server seçimi kabul etti, kapanış kaydı
 `currentMode=2 finalMode=0 released=1` verdi ve izleyen gameplay karesinde native
 cursor görünmedi. Core ve client-load smoke testlerinin ikisi de geçti.
+
+0.4.10 Release/Win32 paketi ve güncel `theme.rcss` canlı VirtualStore kurulumuna
+taşındı. Gerçek DL-R1 oturumunda cursor option üzerine getirildiğinde SA-MP cursor
+şekli korunurken option arka planı, çerçevesi ve index rozeti hover renklerine
+geçti; sabit 1dp çerçeve sayesinde menü yerleşimi değişmedi. Core ve client-load
+smoke testlerinin ikisi de geçti.

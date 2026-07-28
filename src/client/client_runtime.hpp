@@ -6,6 +6,12 @@
 #include <Windows.h>
 
 #include <atomic>
+#include <mutex>
+
+namespace omp_plus::client
+{
+class TransportModule;
+}
 
 namespace omp_plus::client
 {
@@ -15,8 +21,10 @@ class ClientRuntime
     static ClientRuntime& instance();
 
     void setModule(HMODULE module);
+    void scheduleBootstrap();
     [[nodiscard]] bool initialize();
     void shutdown() noexcept;
+    void requestStop() noexcept;
 
     [[nodiscard]] bool isRunning() const;
     [[nodiscard]] HMODULE module() const;
@@ -26,8 +34,13 @@ class ClientRuntime
     ClientRuntime() = default;
 
     HMODULE module_{};
+    std::atomic<HANDLE> bootstrapThread_{};
+    std::atomic<DWORD> bootstrapThreadId_{};
+    std::atomic_bool shutdownRequested_{false};
+    mutable std::mutex mutex_;
     Runtime runtime_;
     InputManager input_;
+    TransportModule* transportModule_{};
     std::atomic_bool running_{false};
 };
 } // namespace omp_plus::client

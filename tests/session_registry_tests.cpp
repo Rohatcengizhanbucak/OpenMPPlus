@@ -18,6 +18,8 @@ void runSessionRegistryTests()
     OMP_REQUIRE(session.id == 101);
     OMP_REQUIRE(session.capabilities == 0x5);
     OMP_REQUIRE(registry.isReady(7));
+    OMP_REQUIRE(registry.isReady(7, std::chrono::seconds(10), start + std::chrono::seconds(9)));
+    OMP_REQUIRE(!registry.isReady(7, std::chrono::seconds(10), start + std::chrono::seconds(11)));
 
     OMP_REQUIRE(registry.validate(7, session.id, 1, start + 10ms) ==
                 SessionRegistry::Validation::Accepted);

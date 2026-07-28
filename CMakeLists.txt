@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )
@@ -45,8 +45,11 @@ target_include_directories(openmp_plus_protocol PUBLIC include)
 openmp_plus_target_defaults(openmp_plus_protocol)
 
 add_library(openmp_plus_core STATIC
+    src/core/connection_controller.cpp
     src/core/input_manager.cpp
+    src/core/rate_limiter.cpp
     src/core/runtime.cpp
+    src/core/samp_profile.cpp
     src/core/session_registry.cpp
 )
 target_include_directories(openmp_plus_core PUBLIC include)
@@ -59,8 +62,11 @@ if(OPENMP_PLUS_BUILD_CLIENT)
     endif()
 
     add_library(openmp_plus_client SHARED
+        src/client/client_log.cpp
         src/client/client_runtime.cpp
         src/client/dllmain.cpp
+        src/client/transport_module.cpp
+        src/client/win32_rak_transport.cpp
     )
     target_include_directories(openmp_plus_client PRIVATE include src/client)
     target_link_libraries(openmp_plus_client PRIVATE openmp_plus_core)
@@ -140,9 +146,12 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(openmp_plus_tests
+        tests/connection_controller_tests.cpp
         tests/input_manager_tests.cpp
         tests/protocol_tests.cpp
+        tests/rate_limiter_tests.cpp
         tests/runtime_tests.cpp
+        tests/samp_profile_tests.cpp
         tests/session_registry_tests.cpp
         tests/test_main.cpp
     )
@@ -150,4 +159,19 @@ if(BUILD_TESTING)
     target_link_libraries(openmp_plus_tests PRIVATE openmp_plus_core)
     openmp_plus_target_defaults(openmp_plus_tests)
     add_test(NAME openmp_plus_tests COMMAND openmp_plus_tests)
+
+    if(WIN32 AND OPENMP_PLUS_BUILD_CLIENT)
+        add_executable(openmp_plus_client_load_smoke
+            tests/client_load_smoke.cpp
+        )
+        target_compile_definitions(openmp_plus_client_load_smoke PRIVATE
+            WIN32_LEAN_AND_MEAN
+            NOMINMAX
+        )
+        openmp_plus_target_defaults(openmp_plus_client_load_smoke)
+        add_test(
+            NAME openmp_plus_client_load_smoke
+            COMMAND openmp_plus_client_load_smoke $<TARGET_FILE:openmp_plus_client>
+        )
+    endif()
 endif()

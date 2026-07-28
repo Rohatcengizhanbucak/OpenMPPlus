@@ -45,10 +45,14 @@ Bu katman normal bir test executable'ında çalışabilir.
 
 ### Client
 
-ASI giriş noktası yalnızca modül kimliğini kaydeder ve thread callback'lerini
-kapatır. Hook, ağ ve render başlangıcı daha sonra açık bir bootstrap aşamasında
-yapılacaktır. DllMain içinde dosya erişimi, ağ bağlantısı veya ağır başlatma
-yapılmaz.
+ASI giriş noktası modül kimliğini kaydeder, thread callback'lerini kapatır ve
+ertelenmiş bootstrap worker'ını sıraya alır. Profil çözümleme, dosya günlüğü ve
+RPC kaydı loader lock dışında yapılır. Client transport ayrı socket açmaz;
+oyunun mevcut RakClient nesline bağlanır.
+
+Bağlantı durum makinesi, platforma bağımlı adaptörden ayrıdır. Bu sayede
+handshake, reconnect, heartbeat ve yüz döngülük session temizleme davranışı
+normal test executable'ında doğrulanır.
 
 ### Server component
 
@@ -83,8 +87,7 @@ overlay'ler game-controls kaynağını talep etmez.
 
 ## Sıradaki aşamalar
 
-1. Gerçek istemci transport adapter'ı
-2. Target interaction dikey dilimi
-3. RmlUi render ve data model katmanı
-4. Pawn tarafında server-authoritative UI session'ları
-5. Signed manifest ve rollback destekli yayın zinciri
+1. Target interaction dikey dilimi
+2. RmlUi render ve data model katmanı
+3. Pawn tarafında server-authoritative UI session'ları
+4. Signed manifest ve rollback destekli yayın zinciri

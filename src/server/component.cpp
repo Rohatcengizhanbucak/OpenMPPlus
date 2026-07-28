@@ -3,10 +3,46 @@
 #include "openmp_plus/version.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 
 namespace omp_plus::server
 {
+namespace
+{
+using namespace std::chrono_literals;
+
+constexpr auto kMaximumSessionIdle = 15s;
+
+std::uint64_t rateKey(int playerId, protocol::MessageType message)
+{
+    return static_cast<std::uint64_t>(static_cast<std::uint32_t>(playerId)) << 16U |
+           static_cast<std::uint16_t>(message);
+}
+
+RateLimiter::Policy ratePolicy(protocol::MessageType message)
+{
+    switch (message)
+    {
+    case protocol::MessageType::Hello:
+        return {4, 10s};
+    case protocol::MessageType::Ping:
+        return {12, 10s};
+    default:
+        return {1, 10s};
+    }
+}
+
+void clearPlayerRateLimits(RateLimiter& limiter, int playerId)
+{
+    limiter.erase(rateKey(playerId, protocol::MessageType::Hello));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Welcome));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Ping));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Pong));
+    limiter.erase(rateKey(playerId, protocol::MessageType::Error));
+}
+} // namespace
+
 OpenMPPlusComponent* OpenMPPlusComponent::instance_{};
 
 OpenMPPlusComponent::OpenMPPlusComponent()
@@ -82,16 +118,19 @@ void OpenMPPlusComponent::free()
 void OpenMPPlusComponent::reset()
 {
     sessions_.clear();
+    rateLimiter_.clear();
 }
 
 void OpenMPPlusComponent::onPlayerConnect(IPlayer& player)
 {
     sessions_.end(player.getID());
+    clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
 void OpenMPPlusComponent::onPlayerDisconnect(IPlayer& player, PeerDisconnectReason)
 {
     sessions_.end(player.getID());
+    clearPlayerRateLimits(rateLimiter_, player.getID());
 }
 
 void OpenMPPlusComponent::onAmxLoad(IPawnScript& script)
@@ -126,6 +165,15 @@ bool OpenMPPlusComponent::onReceive(IPlayer& player, NetworkBitStream& stream)
         return false;
     }
 
+    sessions_.expireOlderThan(kMaximumSessionIdle);
+    if (!rateLimiter_.allow(rateKey(player.getID(), decoded.frame.header.messageType),
+                            ratePolicy(decoded.frame.header.messageType)))
+    {
+        core_->printLn("[OpenMP+] Rate limit rejected player %d message %u.", player.getID(),
+                       static_cast<unsigned>(decoded.frame.header.messageType));
+        return false;
+    }
+
     switch (decoded.frame.header.messageType)
     {
     case protocol::MessageType::Hello:
@@ -139,7 +187,7 @@ bool OpenMPPlusComponent::onReceive(IPlayer& player, NetworkBitStream& stream)
 
 bool OpenMPPlusComponent::isReady(int playerId) const
 {
-    return sessions_.isReady(playerId);
+    return sessions_.isReady(playerId, kMaximumSessionIdle);
 }
 
 bool OpenMPPlusComponent::handleHello(IPlayer& player, const protocol::Frame& frame)

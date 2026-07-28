@@ -1,29 +1,20 @@
 #include "client_runtime.hpp"
 
+#include "client_log.hpp"
 #include "openmp_plus/protocol.hpp"
+#include "transport_module.hpp"
 
 #include <memory>
-#include <string_view>
 
 namespace omp_plus::client
 {
 namespace
 {
-class FoundationModule final : public Module
+DWORD WINAPI bootstrapClient(LPVOID)
 {
-  public:
-    [[nodiscard]] std::string_view name() const override
-    {
-        return "foundation";
-    }
-
-    [[nodiscard]] bool start() override
-    {
-        return true;
-    }
-
-    void stop() noexcept override {}
-};
+    static_cast<void>(ClientRuntime::instance().initialize());
+    return 0;
+}
 } // namespace
 
 ClientRuntime& ClientRuntime::instance()
@@ -37,14 +28,38 @@ void ClientRuntime::setModule(HMODULE module)
     module_ = module;
 }
 
+void ClientRuntime::scheduleBootstrap()
+{
+    if (bootstrapThread_.load())
+        return;
+
+    shutdownRequested_.store(false);
+    DWORD threadId{};
+    HANDLE thread = CreateThread(nullptr, 0, bootstrapClient, nullptr, CREATE_SUSPENDED, &threadId);
+    if (!thread)
+        return;
+
+    bootstrapThreadId_.store(threadId);
+    bootstrapThread_.store(thread);
+    ResumeThread(thread);
+}
+
 bool ClientRuntime::initialize()
 {
+    std::lock_guard lock(mutex_);
     if (running_.load())
         return true;
-
-    if (runtime_.moduleCount() == 0 && !runtime_.add(std::make_unique<FoundationModule>()))
-    {
+    if (shutdownRequested_.load())
         return false;
+
+    ClientLog::instance().initialize(module_);
+
+    if (runtime_.moduleCount() == 0)
+    {
+        auto transport = std::make_unique<TransportModule>();
+        transportModule_ = transport.get();
+        if (!runtime_.add(std::move(transport)))
+            return false;
     }
 
     if (!runtime_.start())
@@ -54,18 +69,37 @@ bool ClientRuntime::initialize()
     }
 
     running_.store(true);
-    OutputDebugStringA("[OpenMP+] Client foundation initialized.\n");
+    ClientLog::instance().write("Client runtime initialized.");
     return true;
 }
 
 void ClientRuntime::shutdown() noexcept
 {
-    if (!running_.exchange(false))
-        return;
+    shutdownRequested_.store(true);
 
-    runtime_.stop();
-    input_.releaseOwner("foundation");
-    OutputDebugStringA("[OpenMP+] Client foundation stopped.\n");
+    HANDLE bootstrap = bootstrapThread_.exchange(nullptr);
+    if (bootstrap)
+    {
+        if (GetCurrentThreadId() != bootstrapThreadId_.load())
+            WaitForSingleObject(bootstrap, 3000);
+        CloseHandle(bootstrap);
+    }
+    bootstrapThreadId_.store(0);
+
+    std::lock_guard lock(mutex_);
+    if (running_.exchange(false))
+    {
+        runtime_.stop();
+        input_.releaseOwner("client_transport");
+        ClientLog::instance().write("Client runtime stopped.");
+    }
+}
+
+void ClientRuntime::requestStop() noexcept
+{
+    shutdownRequested_.store(true);
+    if (transportModule_)
+        transportModule_->requestStop();
 }
 
 bool ClientRuntime::isRunning() const

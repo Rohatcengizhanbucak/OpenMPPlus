@@ -69,6 +69,12 @@ bool SessionRegistry::isReady(int peerId) const
     return get(peerId).has_value();
 }
 
+bool SessionRegistry::isReady(int peerId, Clock::duration maximumIdle, Clock::time_point now) const
+{
+    const std::optional<Session> session = get(peerId);
+    return session && now - session->lastSeen <= maximumIdle;
+}
+
 void SessionRegistry::end(int peerId)
 {
     std::lock_guard lock(mutex_);

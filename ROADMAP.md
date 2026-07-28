@@ -18,15 +18,18 @@ yükleme testi başarılı olmalıdır.
 
 ## 0.2 — Client transport
 
-- [ ] Desteklenen GTA/open.mp sürüm matrisi
-- [ ] Game adapter ve adres çözümleme
-- [ ] Mevcut oyun bağlantısına RPC adapter'ı
-- [ ] Reconnect ve heartbeat
-- [ ] Paket başına rate limit
-- [ ] Network diagnostics
+- [x] Desteklenen GTA/open.mp sürüm matrisi
+- [x] Game adapter ve adres çözümleme
+- [x] Mevcut oyun bağlantısına RPC adapter'ı
+- [x] Reconnect ve heartbeat
+- [x] Paket başına rate limit
+- [x] Network diagnostics
 
 Çıkış kapısı: Yüz ardışık connect/disconnect döngüsünde stale session veya
 ikinci ağ bağlantısı oluşmamalıdır.
+
+Doğrulama: Durum makinesi yüz ardışık döngü testinden geçer. Win32 adaptörü
+ayrı socket açmaz ve yalnızca oyunun mevcut RakClient nesline bağlanır.
 
 ## 0.3 — Target vertical slice
 

@@ -13,5 +13,5 @@ struct Version
     friend constexpr bool operator==(const Version&, const Version&) = default;
 };
 
-inline constexpr Version kVersion{0, 1, 0};
+inline constexpr Version kVersion{0, 2, 0};
 } // namespace omp_plus

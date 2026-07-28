@@ -1,6 +1,7 @@
 #pragma once
 
 #include "openmp_plus/protocol.hpp"
+#include "openmp_plus/rate_limiter.hpp"
 #include "openmp_plus/session_registry.hpp"
 
 #include <Server/Components/Pawn/pawn.hpp>
@@ -55,6 +56,7 @@ class OpenMPPlusComponent final : public IComponent,
     ICore* core_{};
     IPawnComponent* pawn_{};
     SessionRegistry sessions_;
+    RateLimiter rateLimiter_;
     std::vector<IPawnScript*> scripts_;
 };
 } // namespace omp_plus::server

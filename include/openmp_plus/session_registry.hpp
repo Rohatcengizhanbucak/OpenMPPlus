@@ -41,6 +41,8 @@ class SessionRegistry
 
     [[nodiscard]] std::optional<Session> get(int peerId) const;
     [[nodiscard]] bool isReady(int peerId) const;
+    [[nodiscard]] bool isReady(int peerId, Clock::duration maximumIdle,
+                               Clock::time_point now = Clock::now()) const;
 
     void end(int peerId);
     void expireOlderThan(Clock::duration maximumIdle, Clock::time_point now = Clock::now());

@@ -55,12 +55,15 @@ out/build/windows-x86/dist/server/components/Release/openmp-plus.dll
    sayılmaz.
 
 Mimari ayrıntıları için [docs/architecture.md](docs/architecture.md) dosyasına
-bakın. Milestone planı [ROADMAP.md](ROADMAP.md) içinde tutulur.
+bakın. İstemci bağlantı matrisi ve güvenlik sınırları
+[docs/client-transport.md](docs/client-transport.md) içinde, milestone planı
+[ROADMAP.md](ROADMAP.md) içinde tutulur.
 
 ## Mevcut aşama
 
-`0.1.0-foundation`: Derlenebilir walking skeleton ve çekirdek güvenilirlik
-primitifleri.
+`0.2.0-client-transport`: ASI otomatik bootstrap, mevcut oyun bağlantısına
+RakClient RPC adaptörü, session handshake, reconnect, heartbeat, rate limit ve
+kalıcı ağ tanılaması.
 
 Sıradaki dikey dilim, sunucudan açılan ve session doğrulamasıyla geri dönen
 küçük bir target interaction akışıdır.

@@ -4,8 +4,11 @@
 #include <iostream>
 
 void runInputManagerTests();
+void runConnectionControllerTests();
 void runProtocolTests();
+void runRateLimiterTests();
 void runRuntimeTests();
+void runSampProfileTests();
 void runSessionRegistryTests();
 
 int main()
@@ -14,9 +17,12 @@ int main()
     {
         runProtocolTests();
         runSessionRegistryTests();
+        runRateLimiterTests();
+        runSampProfileTests();
+        runConnectionControllerTests();
         runInputManagerTests();
         runRuntimeTests();
-        std::cout << "OpenMP+ foundation tests passed.\n";
+        std::cout << "OpenMP+ tests passed.\n";
         return 0;
     }
     catch (const std::exception& error)

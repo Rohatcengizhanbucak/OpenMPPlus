@@ -115,6 +115,14 @@ gitmez. ESC ham input'ta target controller tarafından tüketilirken nötrlenen 
 state'i pause menüsüne ulaşmaz. WASD/hareket tuşları artık modal context'i kapatmaz;
 örnek target süresi 30 saniyeye çıkarılmıştır.
 
+0.4.7 düzeltmesi: Modal kapanışında yalnız runtime'ın yaptığı `ShowCursor`
+artışlarını geri almak yeterli değildi; oyun veya başka bir mod sayaç değerini
+modal ömründe değiştirdiğinde OS cursor'u görünür kalabiliyordu. Kapanış artık
+foreground GTA penceresinde cursor sayacını kesin olarak gizli değere indirir,
+cursor'u client merkezine taşır, null cursor uygular ve önceki clip alanını geri
+yükler. Böylece target seçimi, ESC, sağ tık veya timeout sonrasında fareyi
+kurtarmak için `T` ile chat açıp kapatmak gerekmez.
+
 ## 0.5 — Server-authoritative UI
 
 - [ ] Document session registry

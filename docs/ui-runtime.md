@@ -121,6 +121,13 @@ hâlâ runtime hook'unu gösteriyorsa geri yüklenir. Bu iki katman tıklamanın
 döndürmesini, WASD'nin karakteri hareket ettirmesini ve ESC'nin aynı anda GTA
 pause menüsünü açmasını engeller.
 
+Modal kapanışında activation sırasında yapılan `ShowCursor(TRUE)` çağrıları geri
+alındıktan sonra foreground GTA penceresinde display counter negatif olana kadar
+cursor kesin olarak gizlenir. Önceki clip rectangle geri yüklenir, OS cursor client
+merkezine taşınır ve null cursor uygulanır. Bu kapanış; seçim, ESC, sağ tık,
+timeout, disconnect ve runtime stop yollarının tamamında ortaktır. Oyun focus
+sahibi değilse masaüstü cursor konumuna dokunulmaz.
+
 ## Görünürlük kapısı
 
 Passive UI yalnız istemci transport handshake'i `ready` durumundayken, GTA oyuncu
@@ -186,3 +193,11 @@ testlerinin ikisi de geçti. Gerçek SA-MP oturumunda modal input blokajı açı
 aynı frame zincirinde etkinleşti; cursor farklı ekran noktalarında hareket ederken
 modal açık kaldı ve seçenek tıklaması worker ile server doğrulamasından geçip
 `TARGET_CLEAR` ile tamamlandı.
+
+0.4.7 Release/Win32 paketiyle aynı akış yeniden çalıştırıldı. Seçenek tıklaması
+server tarafından kabul edilip target temizlendikten sonra, chat veya başka bir
+front-end geçişi yapılmadan kapanış kaydı
+`foreground=1 displayCount=-1 recentered=1` verdi. Bu değerler GTA penceresi
+foreground iken OS cursor sayacının görünmez aralığa indirildiğini ve cursor'un
+oyun merkezine geri alındığını doğruladı. Core ve client-load smoke testlerinin
+ikisi de geçti.

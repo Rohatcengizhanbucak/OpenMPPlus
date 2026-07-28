@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     OpenMPPlus
-    VERSION 0.4.6
+    VERSION 0.4.7
     DESCRIPTION "Native client extension platform for open.mp"
     LANGUAGES CXX
 )

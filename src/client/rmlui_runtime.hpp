@@ -95,6 +95,7 @@ class RmlUiRuntime final : public Module
     int mouseX_{};
     int mouseY_{};
     int cursorShowAdjustments_{};
+    HWND modalWindow_{};
     RECT savedCursorClip_{};
     bool savedCursorClipValid_{};
 };

@@ -434,6 +434,7 @@ void RmlUiRuntime::processModalInput(const D3D9RenderBackend::FrameContext& fram
 void RmlUiRuntime::activateModalInput(HWND window)
 {
     modalInputActive_ = true;
+    modalWindow_ = window;
     leftMouseDown_ = asyncKeyDown(VK_LBUTTON);
     mouseX_ = 0;
     mouseY_ = 0;
@@ -462,15 +463,54 @@ void RmlUiRuntime::releaseModalInput() noexcept
         static_cast<void>(context_->ProcessMouseButtonUp(0, keyModifiers()));
     leftMouseDown_ = false;
 
+    int cursorDisplayCount = 0;
+    bool cursorDisplayCountKnown = false;
     for (int index = 0; index < cursorShowAdjustments_; ++index)
-        static_cast<void>(ShowCursor(FALSE));
+    {
+        cursorDisplayCount = ShowCursor(FALSE);
+        cursorDisplayCountKnown = true;
+    }
     cursorShowAdjustments_ = 0;
 
     if (savedCursorClipValid_)
         static_cast<void>(ClipCursor(&savedCursorClip_));
     savedCursorClipValid_ = false;
+
+    bool cursorRecentered = false;
+    const bool gameForeground =
+        modalWindow_ && IsWindow(modalWindow_) && GetForegroundWindow() == modalWindow_;
+    if (gameForeground)
+    {
+        if (!cursorDisplayCountKnown)
+        {
+            cursorDisplayCount = ShowCursor(FALSE);
+            cursorDisplayCountKnown = true;
+        }
+        int forcedHideCalls = 0;
+        while (cursorDisplayCount >= 0 && forcedHideCalls < kMaxCursorShowAdjustments)
+        {
+            cursorDisplayCount = ShowCursor(FALSE);
+            ++forcedHideCalls;
+        }
+
+        RECT client{};
+        if (GetClientRect(modalWindow_, &client))
+        {
+            POINT center{(client.left + client.right) / 2, (client.top + client.bottom) / 2};
+            if (ClientToScreen(modalWindow_, &center))
+                cursorRecentered = SetCursorPos(center.x, center.y) != FALSE;
+        }
+        static_cast<void>(SetCursor(nullptr));
+    }
+
+    modalWindow_ = nullptr;
     modalInputActive_ = false;
-    ClientLog::instance().write("RmlUi modal mouse input released.");
+    std::ostringstream message;
+    message << "RmlUi modal mouse input released: foreground=" << gameForeground
+            << " displayCount="
+            << (cursorDisplayCountKnown ? cursorDisplayCount : 0)
+            << " recentered=" << cursorRecentered << '.';
+    ClientLog::instance().write(message.str());
 }
 
 void RmlUiRuntime::synchronizeDataModel()
